@@ -191,12 +191,15 @@ function parseNote(lines: string[]): string | null {
   return null
 }
 
-// "Bank reference no. 597071" — the transfer's own reference number, used as a fallback description
-// when a slip has no memo; "Transaction reference" (no "no.") is a different, longer field, skipped here.
+// "Bank reference no. 597071" same-line, or label/value stacked on separate lines (real OCR
+// output commonly does this); "Transaction reference" (no "no.") is a different field, skipped.
 function parseReferenceNo(lines: string[]): string | null {
-  for (const line of lines) {
-    const m = line.match(/reference\s*no\.?\s*[:-]?\s*(\S+)/i)
-    if (m) return m[1]
+  for (let i = 0; i < lines.length; i++) {
+    const m = lines[i].match(/reference\s*no\.?\s*[:-]?\s*(.*)$/i)
+    if (!m) continue
+    const val = m[1].replace(/^[.:\s-]+/, '').trim()
+    if (val) return val
+    if (lines[i + 1]) return lines[i + 1]
   }
   return null
 }

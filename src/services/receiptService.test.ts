@@ -85,6 +85,13 @@ describe('scanReceipt — cloud OCR path', () => {
     const result = await scanReceipt(file, ['Alex', 'Sam'])
     expect(result.payer).toBeNull()
   })
+
+  it('finds the reference number when the OCR splits its label and value onto separate lines', async () => {
+    // real cloud OCR output stacks label/value pairs across lines, unlike the same-line shape above
+    mockCloudOcr('Bangkok Bank\nAmount\n85.00 THB\nBank reference no.\n597071\nTransaction reference\n20260916')
+    const result = await scanReceipt(file)
+    expect(result.merchant).toBe('597071')
+  })
 })
 
 describe('scanReceipt — falls back to Tesseract on any cloud failure', () => {
