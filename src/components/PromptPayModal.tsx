@@ -23,7 +23,8 @@ export default function PromptPayModal({ settlement: s, onClose }: Props) {
   const amount = Math.round(s.amount * 100) / 100
 
   useEffect(() => {
-    if (!savedId || editing) { setQrUrl(''); return }
+    // no QR to fetch — and the JSX below only renders the <img> when !editing anyway
+    if (!savedId || editing) return
     QRCode.toDataURL(buildPromptPayPayload(savedId, amount), { width: 260, margin: 2 })
       .then(setQrUrl)
       .catch(() => showToast('Could not generate QR.'))

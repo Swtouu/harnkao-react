@@ -6,6 +6,7 @@ import AppHeader from './components/AppHeader'
 import RateBanner from './components/RateBanner'
 import Toast from './components/Toast'
 import ShareModal from './components/ShareModal'
+import PasswordPromptModal from './components/PasswordPromptModal'
 import { useTripStore } from './store/tripStore'
 import { useCurrencyStore } from './store/currencyStore'
 import { useExchangeRates } from './hooks/useExchangeRates'
@@ -21,12 +22,18 @@ export default function App() {
   })
 
   const loadSharedTrip    = useTripStore(s => s.loadSharedTrip)
+  const initCloudSync     = useTripStore(s => s.initCloudSync)
+  const pendingPassword   = useTripStore(s => s.pendingPassword)
   const displayCurrency   = useCurrencyStore(s => s.displayCurrency)
   useExchangeRates()
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme)
   }, [theme])
+
+  useEffect(() => {
+    initCloudSync()
+  }, [initCloudSync])
 
   function toggleTheme() {
     const next = theme === 'light' ? 'dark' : 'light'
@@ -92,6 +99,7 @@ export default function App() {
       </button>
 
       {shareOpen && <ShareModal onClose={() => setShareOpen(false)} />}
+      {pendingPassword && <PasswordPromptModal onClose={() => useTripStore.setState({ pendingPassword: null })} />}
 
       <Toast />
     </div>

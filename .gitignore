@@ -23,3 +23,17 @@ vite.config.ts.timestamp-*
 
 # vercel cli local project link
 .vercel
+
+# playwright
+/playwright-report/
+/test-results/
+/blob-report/
+
+# vitest coverage
+/coverage/
+
+# ESLint / TS cache
+.eslintcache
+
+# SonarQube scanner cache (local sonar-scanner runs)
+.scannerwork/

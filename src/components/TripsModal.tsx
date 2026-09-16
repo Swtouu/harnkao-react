@@ -1,18 +1,43 @@
+import { useState } from 'react'
 import { useTripStore } from '../store/tripStore'
+import { useToastStore } from '../store/toastStore'
 
 interface Props {
   onClose: () => void
 }
 
 export default function TripsModal({ onClose }: Props) {
-  const trips        = useTripStore(s => s.trips)
-  const current      = useTripStore(s => s.current)
-  const createTrip   = useTripStore(s => s.createTrip)
-  const switchTrip   = useTripStore(s => s.switchTrip)
-  const deleteTrip   = useTripStore(s => s.deleteTrip)
-  const clearAllData = useTripStore(s => s.clearAllData)
+  const trips           = useTripStore(s => s.trips)
+  const current         = useTripStore(s => s.current)
+  const createTrip      = useTripStore(s => s.createTrip)
+  const switchTrip      = useTripStore(s => s.switchTrip)
+  const deleteTrip      = useTripStore(s => s.deleteTrip)
+  const clearAllData    = useTripStore(s => s.clearAllData)
+  const cloudEnabled    = useTripStore(s => s.cloudEnabled)
+  const syncStatus      = useTripStore(s => s.syncStatus)
+  const enableCloudSync = useTripStore(s => s.enableCloudSync)
+  const setVisibility   = useTripStore(s => s.setVisibility)
+  const showToast       = useToastStore(s => s.show)
+
+  const [settingPrivate, setSettingPrivate] = useState(false)
+  const [pwDraft, setPwDraft] = useState('')
+  // read from the store, not local state — a request stays in flight across a modal
+  // close/reopen (a fresh component instance), so a local "busy" flag would forget it
+  const visBusy = syncStatus === 'syncing'
 
   const sorted = [...trips].sort((a, b) => b.updatedAt - a.updatedAt)
+
+  async function handleGoPrivate() {
+    if (!pwDraft) return
+    const ok = await setVisibility('private', pwDraft)
+    if (ok) { setPwDraft(''); setSettingPrivate(false) }
+    else showToast('Could not make trip private — try again.')
+  }
+
+  async function handleGoPublic() {
+    const ok = await setVisibility('public')
+    if (!ok) showToast('Could not make trip public — try again.')
+  }
 
   function handleCreate() {
     createTrip()
@@ -24,16 +49,26 @@ export default function TripsModal({ onClose }: Props) {
     onClose()
   }
 
-  function handleDelete(e: React.MouseEvent, id: string) {
+  async function handleDelete(e: React.MouseEvent, id: string) {
     e.stopPropagation()
     if (!confirm('Delete this trip? This cannot be undone.')) return
-    deleteTrip(id)
+    const cloudDeleted = await deleteTrip(id)
+    if (!cloudDeleted) showToast('Trip removed here, but its cloud copy could not be deleted.')
   }
 
   function handleClearAll() {
-    if (!confirm('Delete all trips and start fresh? This cannot be undone.')) return
-    clearAllData()
+    const message = cloudEnabled
+      ? 'Delete all trips and start fresh? This also deletes any cloud-synced trips permanently.'
+      : 'Delete all trips and start fresh? This cannot be undone.'
+    if (!confirm(message)) return
+    const cloudFailures = clearAllData()
     onClose()
+    cloudFailures.then(failures => {
+      if (failures === 0) return
+      showToast(failures === 1
+        ? 'All trips cleared, but 1 cloud copy could not be deleted.'
+        : `All trips cleared, but ${failures} cloud copies could not be deleted.`)
+    })
   }
 
   return (
@@ -91,6 +126,49 @@ export default function TripsModal({ onClose }: Props) {
             </div>
           )}
         </div>
+
+        {cloudEnabled && (
+          <>
+            <div className="modal-divider" />
+            <div className="modal-section">
+              {current.cloudSync ? (
+                <>
+                  <p className="modal-desc">
+                    ☁ Cloud sync {visBusy ? 'is saving…' : syncStatus === 'error' ? 'ran into a problem' : 'is on'} for this trip.
+                  </p>
+                  {current.visibility === 'private' ? (
+                    <button className="btn" onClick={handleGoPublic} disabled={visBusy} style={{ width: '100%', justifyContent: 'center' }}>
+                      {visBusy ? 'Saving…' : '🔒 Private — make public'}
+                    </button>
+                  ) : settingPrivate ? (
+                    <div className="load-trip-row">
+                      <input
+                        type="password"
+                        placeholder="Set a password"
+                        value={pwDraft}
+                        onChange={e => setPwDraft(e.target.value)}
+                        onKeyDown={e => e.key === 'Enter' && handleGoPrivate()}
+                        disabled={visBusy}
+                        autoFocus
+                      />
+                      <button className="btn btn-primary" onClick={handleGoPrivate} disabled={visBusy}>
+                        {visBusy ? 'Saving…' : 'Save'}
+                      </button>
+                    </div>
+                  ) : (
+                    <button className="btn" onClick={() => setSettingPrivate(true)} disabled={visBusy} style={{ width: '100%', justifyContent: 'center' }}>
+                      {visBusy ? 'Saving…' : '🌐 Public — make private'}
+                    </button>
+                  )}
+                </>
+              ) : (
+                <button className="btn" onClick={enableCloudSync} style={{ width: '100%', justifyContent: 'center' }}>
+                  ☁ Enable cloud sync for this trip
+                </button>
+              )}
+            </div>
+          </>
+        )}
 
         <div className="modal-divider" />
 

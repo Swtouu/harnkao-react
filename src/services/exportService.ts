@@ -147,7 +147,7 @@ th{font-size:0.62rem;text-transform:uppercase;letter-spacing:0.08em;color:#B0A0C
     <button class="close-btn" onclick="window.close()">Close</button>
   </div>
 </div>
-<script>document.fonts.ready.then(()=>setTimeout(()=>window.print(),400));<\/script>
+<script>document.fonts.ready.then(()=>setTimeout(()=>window.print(),400));</script>
 </body>
 </html>`
 }

@@ -1,5 +1,7 @@
 # HarnKao — หารข้าว
 
+[![CI](https://github.com/Swtouu/harnkao-react/actions/workflows/ci.yml/badge.svg)](https://github.com/Swtouu/harnkao-react/actions/workflows/ci.yml)
+
 Trip expense splitter for groups. Track who paid what, split costs equally or with custom amounts per person, and calculate the minimum transfers needed to settle up.
 
 No account required. All data stays in your browser.
@@ -9,7 +11,7 @@ No account required. All data stays in your browser.
 ## Features
 
 - **People & expenses** — add trip members, log expenses with description, amount, date, notes, and one of 14 categories (Food, Cafe, Dessert, Drinks, Groceries, Hotel, Transport, Flight, Activity, Entertainment, Shopping, Health, Gift, Other)
-- **Scan a receipt** — tap "📷 Scan receipt", pick or photograph a bill, and the app reads the total, date, and merchant name off it with on-device OCR (English + Thai) and starts a new expense pre-filled with them. The image is processed entirely in your browser and never uploaded; double-check the detected fields since OCR isn't perfect
+- **Scan a receipt** — tap "📷 Scan receipt", pick or photograph a bill, and the app reads the total, date, and merchant name off it using cloud OCR (with an on-device English + Thai OCR fallback when the cloud is unavailable) and starts a new expense pre-filled with them. Double-check the detected fields since OCR isn't perfect
 - **Flexible splitting** — split each expense equally among selected people, or enter custom amounts per person with a live balance check
 - **Multi-currency** — 12 currencies with live exchange rates (1-hour cache, offline estimates as fallback); each expense pins its rate at entry time
 - **Settlement calculator** — computes the minimum number of transfers to settle all debts; mark individual transfers as paid
@@ -36,6 +38,7 @@ No account required. All data stays in your browser.
 - **Opening a link updates your copy.** If you already have the trip a link refers to, opening it replaces your local version with the link's version (your "paid" ticks are kept). Only open trip links from people you're actually splitting with.
 - **PromptPay numbers travel with the trip.** If you save PromptPay numbers, they're included in share links so friends can pay you — only share the link within the group.
 - **Link shortening is optional.** If you use "Shorten link", the full URL (including trip data) is sent to TinyURL to create the short alias.
+- **Receipt scanning uploads the photo to the OCR service** (opentyphoon.ai) to read it — only the receipt image, no trip or expense data. If the service is unavailable the app falls back to on-device OCR and the image stays in your browser.
 - **Exchange rates** are fetched from exchangerate-api.com — the request contains no trip data.
 - The site uses Vercel Analytics for anonymous page-view counts only.
 - **Your data, your device.** Clearing browser data deletes your trips — there is no cloud backup. Use the share link or PDF export as a backup if needed.
@@ -53,10 +56,45 @@ Open [http://localhost:5173](http://localhost:5173).
 # Type-check
 node_modules/.bin/tsc --noEmit
 
+# Lint
+npm run lint
+
+# Unit tests
+npm test
+
+# Unit tests with coverage (feeds SonarQube Cloud, see below)
+npm run test:coverage
+
+# End-to-end tests (Playwright)
+npm run test:e2e
+
 # Production build
 npm run build
 ```
 
+## Code quality
+
+`.github/workflows/ci.yml` runs typecheck, lint, unit tests, e2e tests, and build on every push/PR — see the CI badge above. Two more checks run automatically with no setup needed:
+
+- **CodeQL** (`.github/workflows/codeql.yml`) — GitHub's own semantic security scanner. Free for public repos, no account or secret required; results show up under the repo's Security tab.
+- **SonarQube Cloud** — deeper static analysis (code smells, duplication, complexity) plus the coverage numbers `npm run test:coverage` already produces. Free for public repos, but needs a one-time link:
+  1. Sign in to [sonarcloud.io](https://sonarcloud.io) with GitHub and import this repo.
+  2. Confirm the project key/organization it assigns match `sonar-project.properties` — update that file if they don't.
+  3. Generate a token (My Account → Security) and add it as the `SONAR_TOKEN` repo secret (Settings → Secrets and variables → Actions).
+  4. The CI workflow's last step picks it up automatically — it's skipped (not failed) until the secret exists.
+
 ## Deployment
 
-Deployed on Vercel. Push to `main` to redeploy automatically.
+Deployed on Vercel (`vercel.json`: Vite framework preset, SPA rewrite, `api/ocr.ts` given an explicit 25s `maxDuration` since its own upstream OCR call already waits up to 20s). Push to `main` to redeploy automatically.
+
+### Environment variables (Vercel project settings → Environment Variables)
+
+| Variable | Required for | Notes |
+|---|---|---|
+| `OPENTYPHOON_API_KEY` | Cloud receipt OCR (`api/ocr.ts`) | Without it the endpoint 503s and the app falls back to on-device Tesseract — not a hard deploy requirement. |
+| `SUPABASE_URL` | v2 cloud sync (`api/trip.ts`, `api/trip-access.ts`) | Server-only, never `VITE_`-prefixed — must not reach the client bundle. |
+| `SUPABASE_SERVICE_ROLE_KEY` | v2 cloud sync | Same as above; bypasses RLS. See `supabase/README.md` for the one-time schema setup. |
+
+v2 cloud sync additionally needs a **Vercel Edge Config store** linked to the project, with its `cloud_sync_enabled` key set to `true` — `api/flags.ts` reads it via the auto-injected `EDGE_CONFIG` connection string, not a variable you set by hand. See `supabase/README.md` for the full setup.
+
+For local dev, set the same variables in `.env.local` (already gitignored).

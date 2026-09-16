@@ -28,6 +28,9 @@ export interface Trip {
   expenses: Expense[]
   settledTransfers: string[]
   promptPay: Record<string, string>
+  // v2 cloud sync opt-in, per trip — absent/false on every trip saved before this existed
+  cloudSync?: boolean
+  visibility?: 'public' | 'private'
 }
 
 export interface TripIndex {

@@ -1,4 +1,5 @@
-// OCR runs fully client-side (Tesseract.js) — the receipt image never leaves the browser.
+// Cloud OCR (opentyphoon.ai via /api/ocr) is the primary path; Tesseract.js is the
+// in-browser fallback when the cloud is unavailable.
 type TesseractRecognizeFn = (image: File, langs: string) => Promise<{ data: { text: string } }>
 type WinWithTesseract = Window & { Tesseract?: { recognize: TesseractRecognizeFn } }
 
@@ -24,10 +25,8 @@ const THAI_MONTHS: Record<string, string> = {
 }
 const THAI_MONTH_PATTERN = Object.keys(THAI_MONTHS).map(m => m.replace(/\./g, '\\.')).join('|')
 
-// Merchandise-receipt wording (English/Thai) + Thai bank-transfer-slip wording, incl. bare "จำนวน"
-// (bank-app slips commonly label the amount with just this word, value stacked on the line below).
-// "โอนเงิน" is deliberately excluded — it also appears in unrelated status text (e.g. "โอนเงินสำเร็จ" =
-// "Transfer successful"), which matches a line with no amount and misdirects the next-line fallback below.
+// Total-label wording (English/Thai, incl. bare "จำนวน" on bank slips where the value stacks on the next line).
+// "โอนเงิน" deliberately excluded — it also appears in status text like "โอนเงินสำเร็จ" (no amount), misdirecting the next-line fallback.
 const TOTAL_LINE = /\b(grand\s*total|total\s*due|amount\s*due|net\s*total|total\s*amount|balance\s*due|total)\b|รวม|ยอดรวม|ยอดสุทธิ|จำนวนเงิน|จำนวน|ยอดโอน|ยอดเงิน/i
 const NUMBER = /\d[\d,]*\.\d{2}|\d[\d,]*/g
 const DECIMAL_NUMBER = /\d[\d,]*\.\d{2}\b/g
@@ -174,9 +173,31 @@ export interface ReceiptScanResult {
   merchant: string | null
 }
 
+// Cloud OCR via the /api/ocr edge proxy (opentyphoon.ai). Returns extracted text,
+// or null on any failure so the caller falls back to in-browser Tesseract.
+async function cloudOcr(file: File): Promise<string | null> {
+  try {
+    const form = new FormData()
+    form.append('file', file)
+    // must exceed api/ocr.ts's own 20s upstream timeout — aborting sooner falls back to
+    // Tesseract while the edge function keeps burning a paid OCR call nobody reads
+    const res = await fetch('/api/ocr', { method: 'POST', body: form, signal: AbortSignal.timeout(21_000) })
+    if (!res.ok) return null
+    const { text } = (await res.json()) as { text?: string }
+    if (!text || !text.trim()) return null
+    return text
+  } catch {
+    return null
+  }
+}
+
 export async function scanReceipt(file: File): Promise<ReceiptScanResult> {
-  const tesseract = await loadTesseract()
-  const { data: { text } } = await tesseract.recognize(file, 'eng+tha')
+  let text = await cloudOcr(file)
+  if (text === null) {
+    const tesseract = await loadTesseract()
+    const { data: { text: local } } = await tesseract.recognize(file, 'eng+tha')
+    text = local
+  }
   return {
     amount: parseAmount(text),
     date: parseDate(text),
