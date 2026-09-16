@@ -1,6 +1,8 @@
 {
   "framework": "vite",
-  "rewrites": [{ "source": "/((?!api/).*)", "destination": "/index.html" }],
+  "rewrites": [
+    { "source": "/((?!api/|@vite|@react-refresh|@id|@fs|src/|node_modules/).*)", "destination": "/index.html" }
+  ],
   "functions": {
     "api/ocr.ts": { "maxDuration": 25 }
   }

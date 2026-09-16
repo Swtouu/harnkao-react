@@ -20,9 +20,9 @@ export default function TripScreen() {
     setScanning(true)
     showToast('Scanning receipt…')
     try {
-      const { amount, date, merchant } = await scanReceipt(file)
-      addExpense({ amount: amount ?? undefined, date: date ?? undefined, desc: merchant ?? undefined })
-      const found = [merchant, amount, date].filter(Boolean)
+      const { amount, date, merchant, payer } = await scanReceipt(file, current.people)
+      addExpense({ amount: amount ?? undefined, date: date ?? undefined, desc: merchant ?? undefined, payer: payer ?? undefined })
+      const found = [merchant, amount, date, payer].filter(Boolean)
       showToast(found.length ? `Detected ${found.join(' · ')} — check it and adjust if needed` : 'Could not detect receipt details — expense added, fill it in')
     } catch {
       addExpense()

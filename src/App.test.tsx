@@ -12,6 +12,12 @@ vi.mock('./services/shareService', () => ({
 }))
 import { decodeTrip } from './services/shareService'
 
+vi.mock('./services/cloudSyncService', () => ({
+  pullTrip: vi.fn(async () => ({ notFound: true })),
+  unlockTrip: vi.fn(async () => false)
+}))
+import { pullTrip } from './services/cloudSyncService'
+
 function setUrl(search: string) {
   window.history.pushState({}, '', search)
 }
@@ -21,6 +27,7 @@ beforeEach(() => {
   useTripStore.getState().createTrip()
   useCurrencyStore.setState({ displayCurrency: 'THB', rates: {}, source: 'offline', ageMinutes: 0 })
   vi.mocked(decodeTrip).mockClear()
+  vi.mocked(pullTrip).mockClear()
   setUrl('/')
 })
 
@@ -113,5 +120,15 @@ describe('App — opening a share link', () => {
     render(<App />)
     await waitFor(() => expect(decodeTrip).toHaveBeenCalled())
     expect(useTripStore.getState().current.id).toBe(beforeId)
+  })
+})
+
+describe('App — opening a private share link', () => {
+  it('strips ?t= from the url and pulls the trip live from the cloud instead of decodeTrip', async () => {
+    setUrl('/?t=trip_shared')
+    render(<App />)
+    expect(window.location.search).toBe('')
+    expect(decodeTrip).not.toHaveBeenCalled()
+    await waitFor(() => expect(pullTrip).toHaveBeenCalledWith('trip_shared'))
   })
 })

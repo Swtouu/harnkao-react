@@ -119,7 +119,7 @@ describe('cloud sync', () => {
     vi.mocked(subscribeTrip).mockReset().mockReturnValue(vi.fn())
     vi.mocked(unlockTrip).mockReset().mockResolvedValue(true)
     vi.mocked(deleteCloudTrip).mockReset().mockResolvedValue({})
-    useTripStore.setState({ cloudEnabled: true, syncStatus: 'idle', pendingPassword: null })
+    useTripStore.setState({ cloudEnabled: true, syncStatus: 'idle', pendingPassword: null, autoApplyRemote: true, pendingRemoteTrip: null })
   })
 
   it('never pushes until cloud sync is explicitly enabled for the trip', () => {
@@ -245,6 +245,65 @@ describe('cloud sync', () => {
 
     const after = useTripStore.getState().trips.find(t => t.id === id)?.updatedAt
     expect(after).toBe(before)
+  })
+
+  describe('autoApplyRemote toggle', () => {
+    it('applies a poll update immediately when autoApplyRemote is on (default)', () => {
+      useTripStore.getState().enableCloudSync()
+      const onChange = vi.mocked(subscribeTrip).mock.calls[0][1]
+      useTripStore.setState({ syncStatus: 'idle' })
+      localStorage.removeItem(`hk_pending_${useTripStore.getState().current.id}`)
+      const remote = { ...useTripStore.getState().current, tripName: 'Remote' }
+
+      onChange(remote)
+      expect(useTripStore.getState().current.tripName).toBe('Remote')
+      expect(useTripStore.getState().pendingRemoteTrip).toBeNull()
+    })
+
+    it('holds a poll update in pendingRemoteTrip instead of applying it when off', () => {
+      useTripStore.getState().enableCloudSync()
+      const onChange = vi.mocked(subscribeTrip).mock.calls[0][1]
+      useTripStore.setState({ syncStatus: 'idle', autoApplyRemote: false })
+      localStorage.removeItem(`hk_pending_${useTripStore.getState().current.id}`)
+      const remote = { ...useTripStore.getState().current, tripName: 'Remote' }
+
+      onChange(remote)
+      expect(useTripStore.getState().current.tripName).not.toBe('Remote')
+      expect(useTripStore.getState().pendingRemoteTrip?.tripName).toBe('Remote')
+    })
+
+    it('ignores an echoed poll of unchanged data even with autoApplyRemote off', () => {
+      useTripStore.getState().enableCloudSync()
+      const onChange = vi.mocked(subscribeTrip).mock.calls[0][1]
+      useTripStore.setState({ syncStatus: 'idle', autoApplyRemote: false })
+      localStorage.removeItem(`hk_pending_${useTripStore.getState().current.id}`)
+
+      onChange(JSON.parse(JSON.stringify(useTripStore.getState().current)))
+      expect(useTripStore.getState().pendingRemoteTrip).toBeNull()
+    })
+
+    it('applyPendingRemoteTrip applies the held trip and clears it', () => {
+      const remote = { ...useTripStore.getState().current, tripName: 'Remote' }
+      useTripStore.setState({ pendingRemoteTrip: remote })
+      useTripStore.getState().applyPendingRemoteTrip()
+      expect(useTripStore.getState().current.tripName).toBe('Remote')
+      expect(useTripStore.getState().pendingRemoteTrip).toBeNull()
+    })
+
+    it('dismissPendingRemoteTrip drops the held trip without applying it', () => {
+      const remote = { ...useTripStore.getState().current, tripName: 'Remote' }
+      useTripStore.setState({ pendingRemoteTrip: remote })
+      useTripStore.getState().dismissPendingRemoteTrip()
+      expect(useTripStore.getState().current.tripName).not.toBe('Remote')
+      expect(useTripStore.getState().pendingRemoteTrip).toBeNull()
+    })
+
+    it('setAutoApplyRemote persists the choice to localStorage', () => {
+      useTripStore.getState().setAutoApplyRemote(false)
+      expect(localStorage.getItem('hk_autoapply')).toBe('0')
+      useTripStore.getState().setAutoApplyRemote(true)
+      expect(localStorage.getItem('hk_autoapply')).toBe('1')
+    })
   })
 
   it('retries a failed push on its own after a delay, without waiting for another edit or a reload', async () => {

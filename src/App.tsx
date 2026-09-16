@@ -7,6 +7,8 @@ import RateBanner from './components/RateBanner'
 import Toast from './components/Toast'
 import ShareModal from './components/ShareModal'
 import PasswordPromptModal from './components/PasswordPromptModal'
+import PullSharedTripModal from './components/PullSharedTripModal'
+import RemoteChangeBanner from './components/RemoteChangeBanner'
 import { useTripStore } from './store/tripStore'
 import { useCurrencyStore } from './store/currencyStore'
 import { useExchangeRates } from './hooks/useExchangeRates'
@@ -17,6 +19,9 @@ type Tab = 'expenses' | 'summary' | 'ledger'
 export default function App() {
   const [tab, setTab]         = useState<Tab>('expenses')
   const [shareOpen, setShareOpen] = useState(false)
+  const [pullSharedTripId, setPullSharedTripId] = useState<string | null>(
+    () => new URLSearchParams(window.location.search).get('t')
+  )
   const [theme, setTheme]     = useState<'light' | 'dark'>(() => {
     return (localStorage.getItem('hk_theme') as 'light' | 'dark') ?? 'light'
   })
@@ -44,6 +49,7 @@ export default function App() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
     const d = params.get('d')
+    const t = params.get('t')
     if (d) {
       decodeTrip(d)
         .then(partial => {
@@ -51,6 +57,8 @@ export default function App() {
           window.history.replaceState({}, '', '/')
         })
         .catch(() => {})
+    } else if (t) {
+      window.history.replaceState({}, '', '/')
     }
   }, [loadSharedTrip])
 
@@ -86,6 +94,7 @@ export default function App() {
 
       <main className="app-main">
         {displayCurrency !== 'THB' && <RateBanner />}
+        <RemoteChangeBanner />
         {tab === 'expenses' ? <TripScreen /> : tab === 'summary' ? <SummaryScreen /> : <LedgerScreen />}
       </main>
 
@@ -100,6 +109,7 @@ export default function App() {
 
       {shareOpen && <ShareModal onClose={() => setShareOpen(false)} />}
       {pendingPassword && <PasswordPromptModal onClose={() => useTripStore.setState({ pendingPassword: null })} />}
+      {pullSharedTripId && <PullSharedTripModal tripId={pullSharedTripId} onClose={() => setPullSharedTripId(null)} />}
 
       <Toast />
     </div>

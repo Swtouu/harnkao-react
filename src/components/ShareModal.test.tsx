@@ -63,3 +63,20 @@ describe('ShareModal — shorten link', () => {
     await waitFor(() => expect(useToastStore.getState().message).toBe('Could not shorten link.'))
   })
 })
+
+describe('ShareModal — private trip', () => {
+  it('links to ?t=<id> (no embedded data) instead of ?d=, and skips encodeTrip entirely', async () => {
+    const { user, writeText } = setupWithClipboard()
+    // vi.spyOn reuses the same spy instance once already spied — guard against an
+    // earlier test's rejected mock leaking in, since this test needs a success path
+    writeText.mockResolvedValue(undefined)
+    const id = useTripStore.getState().current.id
+    useTripStore.setState(s => ({ current: { ...s.current, cloudSync: true, visibility: 'private' } }))
+    render(<ShareModal onClose={() => {}} />)
+    expect(screen.getByText(/only works with its password/)).toBeInTheDocument()
+    await user.click(screen.getByText('Copy link'))
+    await waitFor(() => expect(useToastStore.getState().message).toBe('Link copied!'))
+    expect(writeText).toHaveBeenCalledWith(expect.stringContaining(`?t=${id}`))
+    expect(writeText).not.toHaveBeenCalledWith(expect.stringContaining('?d='))
+  })
+})

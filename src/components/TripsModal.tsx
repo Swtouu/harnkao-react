@@ -17,6 +17,8 @@ export default function TripsModal({ onClose }: Props) {
   const syncStatus      = useTripStore(s => s.syncStatus)
   const enableCloudSync = useTripStore(s => s.enableCloudSync)
   const setVisibility   = useTripStore(s => s.setVisibility)
+  const autoApplyRemote = useTripStore(s => s.autoApplyRemote)
+  const setAutoApplyRemote = useTripStore(s => s.setAutoApplyRemote)
   const showToast       = useToastStore(s => s.show)
 
   const [settingPrivate, setSettingPrivate] = useState(false)
@@ -166,6 +168,14 @@ export default function TripsModal({ onClose }: Props) {
                   ☁ Enable cloud sync for this trip
                 </button>
               )}
+              <label className="checkbox-row">
+                <input
+                  type="checkbox"
+                  checked={autoApplyRemote}
+                  onChange={e => setAutoApplyRemote(e.target.checked)}
+                />
+                Auto-apply a friend's changes when they sync
+              </label>
             </div>
           </>
         )}

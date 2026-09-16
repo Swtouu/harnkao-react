@@ -24,6 +24,9 @@ const THAI_MONTHS: Record<string, string> = {
   'ก.ค.': '07', 'ส.ค.': '08', 'ก.ย.': '09', 'ต.ค.': '10', 'พ.ย.': '11', 'ธ.ค.': '12'
 }
 const THAI_MONTH_PATTERN = Object.keys(THAI_MONTHS).map(m => m.replace(/\./g, '\\.')).join('|')
+// English month abbreviations — used (not a generic [A-Za-z]{3,9}) so a "<word> <2-digit-number>"
+// line like "Amount 85" can't be misread as a 2-digit-year date and have its number blanked out
+const ENGLISH_MONTH_PATTERN = 'jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec'
 
 // Total-label wording (English/Thai, incl. bare "จำนวน" on bank slips where the value stacks on the next line).
 // "โอนเงิน" deliberately excluded — it also appears in status text like "โอนเงินสำเร็จ" (no amount), misdirecting the next-line fallback.
@@ -41,7 +44,8 @@ const DATE_LIKE_PATTERNS = [
   /\b\d{4}[-/.]\d{1,2}[-/.]\d{1,2}\b/g,
   /\b\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}\b/g,
   /\b\d{1,2}\s+[A-Za-z]{3,9}\s+\d{4}\b/g,
-  /\b[A-Za-z]{3,9}\s+\d{1,2},?\s+\d{4}\b/g
+  /\b[A-Za-z]{3,9}\s+\d{1,2},?\s+\d{4}\b/g,
+  new RegExp(`\\b\\d{1,2}\\s+(?:${ENGLISH_MONTH_PATTERN})[a-z]*\\s+\\d{2}\\b`, 'gi')
 ]
 
 function stripDates(text: string): string {
@@ -147,6 +151,14 @@ function parseDate(text: string): string | null {
     }
   }
 
+  // "16 Sep 26" — 2-digit year on an English bank-transfer slip; Gregorian, not Buddhist Era
+  // (Buddhist Era only applies to Thai-labeled slips, which print the 4-digit BE year instead)
+  m = text.match(new RegExp(`\\b(\\d{1,2})\\s+(${ENGLISH_MONTH_PATTERN})[a-z]*\\s+(\\d{2})\\b`, 'i'))
+  if (m) {
+    const mon = MONTHS[m[2].toLowerCase()]
+    if (mon) return `20${m[3]}-${mon}-${pad(m[1])}`
+  }
+
   return null
 }
 
@@ -167,10 +179,48 @@ function parseMerchantName(text: string): string | null {
   return null
 }
 
+// A bank-transfer slip's memo field, e.g. "Note: dinner" or "บันทึกช่วยจำ" — value may sit on the
+// label's own line or, like the amount, stack on the line below.
+function parseNote(lines: string[]): string | null {
+  for (let i = 0; i < lines.length; i++) {
+    const m = lines[i].match(/^(?:note|บันทึกช่วยจำ)\s*[:-]?\s*(.*)$/i)
+    if (!m) continue
+    if (m[1]) return m[1]
+    if (lines[i + 1]) return lines[i + 1]
+  }
+  return null
+}
+
+// "Bank reference no. 597071" — the transfer's own reference number, used as a fallback description
+// when a slip has no memo; "Transaction reference" (no "no.") is a different, longer field, skipped here.
+function parseReferenceNo(lines: string[]): string | null {
+  for (const line of lines) {
+    const m = line.match(/reference\s*no\.?\s*[:-]?\s*(\S+)/i)
+    if (m) return m[1]
+  }
+  return null
+}
+
+// "What was it": a slip's own memo, else its reference number, else the regular merchant-name heuristic.
+function parseDesc(text: string): string | null {
+  const lines = text.split('\n').map(l => l.trim()).filter(Boolean)
+  return parseNote(lines) ?? parseReferenceNo(lines) ?? parseMerchantName(text)
+}
+
+// "From <name> <account/bank...>" on a bank-transfer slip. OCR'd names rarely match a saved
+// person exactly, so this checks whether a known person's name appears within the line at all.
+function parsePayerName(text: string, people: string[]): string | null {
+  const m = text.match(/^from\s+(.+)$/im)
+  if (!m) return null
+  const line = m[1].toLowerCase()
+  return people.find(p => p && line.includes(p.toLowerCase())) ?? null
+}
+
 export interface ReceiptScanResult {
   amount: string | null
   date: string | null
   merchant: string | null
+  payer: string | null
 }
 
 // Cloud OCR via the /api/ocr edge proxy (opentyphoon.ai). Returns extracted text,
@@ -191,7 +241,7 @@ async function cloudOcr(file: File): Promise<string | null> {
   }
 }
 
-export async function scanReceipt(file: File): Promise<ReceiptScanResult> {
+export async function scanReceipt(file: File, people: string[] = []): Promise<ReceiptScanResult> {
   let text = await cloudOcr(file)
   if (text === null) {
     const tesseract = await loadTesseract()
@@ -201,6 +251,7 @@ export async function scanReceipt(file: File): Promise<ReceiptScanResult> {
   return {
     amount: parseAmount(text),
     date: parseDate(text),
-    merchant: parseMerchantName(text)
+    merchant: parseDesc(text),
+    payer: parsePayerName(text, people)
   }
 }

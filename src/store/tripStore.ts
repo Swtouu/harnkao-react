@@ -32,6 +32,9 @@ interface TripStore {
   cloudEnabled: boolean
   syncStatus: 'idle' | 'dirty' | 'syncing' | 'locked' | 'error'
   pendingPassword: string | null
+  // when false, an incoming poll update is held in pendingRemoteTrip instead of applied
+  autoApplyRemote: boolean
+  pendingRemoteTrip: Trip | null
 
   createTrip: () => void
   switchTrip: (id: string) => void
@@ -45,7 +48,7 @@ interface TripStore {
   removePerson: (name: string) => void
   setPromptPay: (name: string, id: string) => void
 
-  addExpense: (fields?: Partial<Pick<Expense, 'amount' | 'date' | 'desc'>>) => void
+  addExpense: (fields?: Partial<Pick<Expense, 'amount' | 'date' | 'desc' | 'payer'>>) => void
   duplicateExpense: (id: number) => void
   removeExpense: (id: number) => void
   updateExpense: <K extends keyof Expense>(id: number, field: K, value: Expense[K]) => void
@@ -62,6 +65,9 @@ interface TripStore {
   unlockCurrentTrip: (password: string) => Promise<boolean>
   setVisibility: (visibility: 'public' | 'private', password?: string) => Promise<boolean>
   applyRemoteTrip: (trip: Trip) => void
+  setAutoApplyRemote: (enabled: boolean) => void
+  applyPendingRemoteTrip: () => void
+  dismissPendingRemoteTrip: () => void
 }
 
 export const useTripStore = create<TripStore>()(
@@ -72,6 +78,8 @@ export const useTripStore = create<TripStore>()(
       cloudEnabled: false,
       syncStatus: 'idle',
       pendingPassword: null,
+      autoApplyRemote: localStorage.getItem('hk_autoapply') !== '0',
+      pendingRemoteTrip: null,
 
       createTrip() {
         set({ current: emptyTrip() })
@@ -91,7 +99,7 @@ export const useTripStore = create<TripStore>()(
             unsubscribePoll = null
             // loading an existing trip is not a local edit — don't schedule a push for it
             skipDirtyTracking = true
-            set({ current: next, syncStatus: 'idle', pendingPassword: null })
+            set({ current: next, syncStatus: 'idle', pendingPassword: null, pendingRemoteTrip: null })
             skipDirtyTracking = false
             loadCloudTrip(next)
           } catch { /* ignore */ }
@@ -117,7 +125,7 @@ export const useTripStore = create<TripStore>()(
             const raw = localStorage.getItem(`hk_trip_${latest.id}`)
             if (raw) { try { current = { ...emptyTrip(), ...JSON.parse(raw) as Trip } } catch { /* ignore */ } }
           }
-          return { trips, current, syncStatus: 'idle', pendingPassword: null }
+          return { trips, current, syncStatus: 'idle', pendingPassword: null, pendingRemoteTrip: null }
         })
         skipDirtyTracking = false
         if (wasActive) loadCloudTrip(get().current)
@@ -192,7 +200,7 @@ export const useTripStore = create<TripStore>()(
           id: Date.now(),
           desc: fields?.desc ?? '', notes: '', date: fields?.date ?? '', amount: fields?.amount ?? '',
           currency: 'THB', currencyRate: 1,
-          payer: current.people[0] ?? '',
+          payer: fields?.payer ?? current.people[0] ?? '',
           splitMode: 'equal',
           splitWith: [...current.people],
           customAmounts: {},
@@ -298,7 +306,7 @@ export const useTripStore = create<TripStore>()(
         cancelPendingPush()
         unsubscribePoll?.()
         unsubscribePoll = null
-        set({ trips: [], current: emptyTrip(), syncStatus: 'idle', pendingPassword: null })
+        set({ trips: [], current: emptyTrip(), syncStatus: 'idle', pendingPassword: null, pendingRemoteTrip: null })
 
         if (!get().cloudEnabled || cloudTripIds.length === 0) return 0
         const outcomes = await Promise.all(cloudTripIds.map(async id => {
@@ -394,6 +402,22 @@ export const useTripStore = create<TripStore>()(
         skipDirtyTracking = true
         set({ current: trip })
         skipDirtyTracking = false
+      },
+
+      setAutoApplyRemote(enabled) {
+        localStorage.setItem('hk_autoapply', enabled ? '1' : '0')
+        set({ autoApplyRemote: enabled })
+      },
+
+      applyPendingRemoteTrip() {
+        const { pendingRemoteTrip } = get()
+        if (!pendingRemoteTrip) return
+        get().applyRemoteTrip(pendingRemoteTrip)
+        set({ pendingRemoteTrip: null })
+      },
+
+      dismissPendingRemoteTrip() {
+        set({ pendingRemoteTrip: null })
       }
     }),
     {
@@ -530,7 +554,10 @@ function startPolling(tripId: string) {
       // drop a stale poll instead of clobbering an un-pushed local edit — the next
       // push (once idle) supersedes it anyway
       if (s.syncStatus !== 'idle' || isPending(tripId) || s.current.id !== tripId) return
-      s.applyRemoteTrip(remote)
+      if (s.autoApplyRemote) { s.applyRemoteTrip(remote); return }
+      // same no-op guard applyRemoteTrip does internally — an echo of our own data
+      // shouldn't surface a "friend made changes" prompt for nothing
+      if (stableStringify(remote) !== stableStringify(s.current)) useTripStore.setState({ pendingRemoteTrip: remote })
     },
     4000,
     () => {

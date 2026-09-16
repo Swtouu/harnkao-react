@@ -1,5 +1,9 @@
-import type { SupabaseClient } from '@supabase/supabase-js'
 import { toBase64Url } from './base64url'
+import type { supabaseAdmin } from './supabaseAdmin'
+
+// matches supabaseAdmin()'s inferred type, not the library's `SupabaseClient` — that
+// default pins SchemaName to "public", which our runtime schema string can't satisfy
+type SupabaseClient = NonNullable<ReturnType<typeof supabaseAdmin>>
 
 const SESSION_TTL_MS = 24 * 60 * 60 * 1000
 

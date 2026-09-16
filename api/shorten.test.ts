@@ -38,7 +38,7 @@ describe('api/shorten', () => {
     expect(res.status).toBe(400)
   })
 
-  it('rejects a url on the right host without the required d param', async () => {
+  it('rejects a url on the right host with neither d nor t param', async () => {
     const res = await handler(post({ url: 'https://harnkao.vercel.app/' }))
     expect(res.status).toBe(400)
   })
@@ -48,6 +48,12 @@ describe('api/shorten', () => {
     const res = await handler(post({ url: 'https://harnkao.vercel.app/?d=x' }))
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ short: 'https://tinyurl.com/abc123' })
+  })
+
+  it('accepts a private trip link (t param) in place of d', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, text: async () => 'https://tinyurl.com/abc123' })))
+    const res = await handler(post({ url: 'https://harnkao.vercel.app/?t=trip_abc' }))
+    expect(res.status).toBe(200)
   })
 
   it('treats a TinyURL error body (HTTP 200, body "Error") as a failure', async () => {

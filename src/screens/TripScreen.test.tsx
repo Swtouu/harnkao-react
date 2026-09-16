@@ -39,7 +39,7 @@ describe('TripScreen — receipt scanning', () => {
   }
 
   it('adds an expense pre-filled with the scanned fields and shows a summary toast', async () => {
-    vi.mocked(scanReceipt).mockResolvedValue({ amount: '245.00', date: '2026-01-12', merchant: 'Starbucks' })
+    vi.mocked(scanReceipt).mockResolvedValue({ amount: '245.00', date: '2026-01-12', merchant: 'Starbucks', payer: null })
     const user = userEvent.setup()
     render(<TripScreen />)
     const file = new File(['x'], 'receipt.jpg', { type: 'image/jpeg' })
@@ -53,8 +53,20 @@ describe('TripScreen — receipt scanning', () => {
     expect(useToastStore.getState().message).toMatch(/^Detected Starbucks/)
   })
 
+  it('applies a matched payer from the scan and passes the trip roster to scanReceipt', async () => {
+    useTripStore.getState().addPerson('Alex')
+    vi.mocked(scanReceipt).mockResolvedValue({ amount: '85.00', date: '2026-09-16', merchant: '597071', payer: 'Alex' })
+    const user = userEvent.setup()
+    render(<TripScreen />)
+    await user.upload(fileInput(), new File(['x'], 'receipt.jpg', { type: 'image/jpeg' }))
+
+    await waitFor(() => expect(useTripStore.getState().current.expenses).toHaveLength(1))
+    expect(useTripStore.getState().current.expenses[0].payer).toBe('Alex')
+    expect(scanReceipt).toHaveBeenCalledWith(expect.anything(), useTripStore.getState().current.people)
+  })
+
   it('adds a blank expense with a fallback toast when nothing was detected', async () => {
-    vi.mocked(scanReceipt).mockResolvedValue({ amount: null, date: null, merchant: null })
+    vi.mocked(scanReceipt).mockResolvedValue({ amount: null, date: null, merchant: null, payer: null })
     const user = userEvent.setup()
     render(<TripScreen />)
     await user.upload(fileInput(), new File(['x'], 'r.jpg', { type: 'image/jpeg' }))
@@ -75,14 +87,14 @@ describe('TripScreen — receipt scanning', () => {
   })
 
   it('disables the scan button while scanning', async () => {
-    let resolveScan!: (v: { amount: null; date: null; merchant: null }) => void
+    let resolveScan!: (v: { amount: null; date: null; merchant: null; payer: null }) => void
     vi.mocked(scanReceipt).mockReturnValue(new Promise(res => { resolveScan = res }))
     const user = userEvent.setup()
     render(<TripScreen />)
     await user.upload(fileInput(), new File(['x'], 'r.jpg', { type: 'image/jpeg' }))
 
     expect(screen.getByText('Scanning…')).toBeDisabled()
-    resolveScan({ amount: null, date: null, merchant: null })
+    resolveScan({ amount: null, date: null, merchant: null, payer: null })
     await waitFor(() => expect(screen.getByText('📷 Scan receipt')).toBeInTheDocument())
   })
 })

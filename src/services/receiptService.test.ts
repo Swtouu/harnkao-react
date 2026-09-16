@@ -24,7 +24,7 @@ describe('scanReceipt — cloud OCR path', () => {
   it('extracts amount, date, and merchant from an English receipt total line', async () => {
     mockCloudOcr('Starbucks\n123 Main St\nTotal: 245.00\n12 Jan 2026')
     const result = await scanReceipt(file)
-    expect(result).toEqual({ amount: '245.00', date: '2026-01-12', merchant: 'Starbucks' })
+    expect(result).toEqual({ amount: '245.00', date: '2026-01-12', merchant: 'Starbucks', payer: null })
   })
 
   it('reads a Thai bank-transfer slip with the amount stacked on the next line', async () => {
@@ -52,13 +52,38 @@ describe('scanReceipt — cloud OCR path', () => {
     ;(window as unknown as { Tesseract: unknown }).Tesseract = { recognize }
     const result = await scanReceipt(file)
     expect(recognize).toHaveBeenCalledOnce()
-    expect(result).toEqual({ amount: null, date: null, merchant: null })
+    expect(result).toEqual({ amount: null, date: null, merchant: null, payer: null })
   })
 
   it('does not reject a Thai-only merchant name for lacking Latin letters', async () => {
     mockCloudOcr('ร้านอาหารทะเล\nรวม 500')
     const result = await scanReceipt(file)
     expect(result.merchant).toBe('ร้านอาหารทะเล')
+  })
+
+  it('extracts a bank-transfer slip: 2-digit-year date, reference-no fallback, and matched payer', async () => {
+    mockCloudOcr(
+      'Bangkok Bank\nTransaction successful\n16 Sep 26, 22:16\nAmount 85.00 THB\n' +
+      'From นาย ศิวัจน์ 909-0-xxx732 Bangkok Bank\nTo P NATJONGKOLRAK 1-1037-0xxxx-91-6 PromptPay\n' +
+      'Fee 0.00 THB\nBank reference no. 597071\nTransaction reference 2026091622165323009048908'
+    )
+    const result = await scanReceipt(file, ['ศิวัจน์', 'Alex'])
+    expect(result.amount).toBe('85.00')
+    expect(result.date).toBe('2026-09-16')
+    expect(result.merchant).toBe('597071')
+    expect(result.payer).toBe('ศิวัจน์')
+  })
+
+  it('prefers the Note/บันทึกช่วยจำ field over a reference number when present', async () => {
+    mockCloudOcr('Bangkok Bank\nAmount 85.00 THB\nNote: dinner\nBank reference no. 597071')
+    const result = await scanReceipt(file)
+    expect(result.merchant).toBe('dinner')
+  })
+
+  it('leaves payer null when the From line matches no known person', async () => {
+    mockCloudOcr('From Someone Else 909-0-xxx732 Bangkok Bank')
+    const result = await scanReceipt(file, ['Alex', 'Sam'])
+    expect(result.payer).toBeNull()
   })
 })
 

@@ -119,6 +119,30 @@ describe('TripsModal — visibility request in flight', () => {
   })
 })
 
+describe('TripsModal — auto-apply toggle', () => {
+  afterEach(() => {
+    useTripStore.setState({ cloudEnabled: false, autoApplyRemote: true })
+    localStorage.removeItem('hk_autoapply')
+  })
+
+  it('reflects the store value and toggling it persists to localStorage', async () => {
+    useTripStore.setState({ cloudEnabled: true, autoApplyRemote: true })
+    const user = userEvent.setup()
+    render(<TripsModal onClose={() => {}} />)
+    const checkbox = screen.getByLabelText("Auto-apply a friend's changes when they sync")
+    expect(checkbox).toBeChecked()
+    await user.click(checkbox)
+    expect(useTripStore.getState().autoApplyRemote).toBe(false)
+    expect(localStorage.getItem('hk_autoapply')).toBe('0')
+  })
+
+  it('is not shown when cloud sync is disabled', () => {
+    useTripStore.setState({ cloudEnabled: false })
+    render(<TripsModal onClose={() => {}} />)
+    expect(screen.queryByLabelText("Auto-apply a friend's changes when they sync")).not.toBeInTheDocument()
+  })
+})
+
 describe('TripsModal — reset all data', () => {
   it('does nothing when cancelled', async () => {
     vi.spyOn(window, 'confirm').mockReturnValue(false)

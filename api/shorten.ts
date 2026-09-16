@@ -23,7 +23,10 @@ export default async function handler(req: Request): Promise<Response> {
   if (parsed.hostname !== 'harnkao.vercel.app') {
     return new Response('url not allowed', { status: 400 })
   }
-  if (!parsed.searchParams.has('d')) return new Response('url not allowed', { status: 400 })
+  // 'd' carries an embedded (public) trip, 't' a private trip's id for a live cloud fetch
+  if (!parsed.searchParams.has('d') && !parsed.searchParams.has('t')) {
+    return new Response('url not allowed', { status: 400 })
+  }
 
   const r = await fetch(`https://tinyurl.com/api-create.php?url=${encodeURIComponent(url)}`)
   if (!r.ok) return new Response('Shortener failed', { status: 502 })
