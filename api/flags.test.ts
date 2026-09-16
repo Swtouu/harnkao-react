@@ -41,4 +41,26 @@ describe('api/flags', () => {
     const res = await handler(new Request('https://harnkao.vercel.app/api/flags'))
     expect(res.headers.get('cache-control')).toBe('no-store')
   })
+
+  describe('key selection by environment', () => {
+    const originalVercelEnv = process.env.VERCEL_ENV
+
+    afterEach(() => {
+      process.env.VERCEL_ENV = originalVercelEnv
+    })
+
+    it('reads cloud_sync_enabled in production', async () => {
+      process.env.VERCEL_ENV = 'production'
+      vi.mocked(get).mockResolvedValue(true)
+      await handler(new Request('https://harnkao.vercel.app/api/flags'))
+      expect(get).toHaveBeenCalledWith('cloud_sync_enabled')
+    })
+
+    it('reads cloud_sync_enabled_dev outside production', async () => {
+      process.env.VERCEL_ENV = 'preview'
+      vi.mocked(get).mockResolvedValue(true)
+      await handler(new Request('https://harnkao.vercel.app/api/flags'))
+      expect(get).toHaveBeenCalledWith('cloud_sync_enabled_dev')
+    })
+  })
 })

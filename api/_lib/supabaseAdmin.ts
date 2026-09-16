@@ -6,5 +6,7 @@ export function supabaseAdmin(): SupabaseClient | null {
   const url = process.env.SUPABASE_URL
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY
   if (!url || !key) return null
-  return createClient(url, key, { auth: { persistSession: false } })
+  // preview/development share prod's Supabase project under a separate `dev` schema
+  const schema = process.env.SUPABASE_SCHEMA || 'public'
+  return createClient(url, key, { auth: { persistSession: false }, db: { schema } })
 }

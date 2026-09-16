@@ -6,6 +6,27 @@ on:
   pull_request:
 
 jobs:
+  schema-check:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 10s --health-timeout 5s --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+
+      # applied twice: the second run must succeed too, proving the script is safe
+      # to promote against a database that already has v1's schema on it
+      - name: Apply schema.sql twice (idempotency check)
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/schema.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/schema.sql
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+
   test:
     runs-on: ubuntu-latest
     steps:

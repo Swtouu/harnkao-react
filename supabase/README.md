@@ -1,13 +1,14 @@
 # v2 cloud sync — Supabase setup
 
-Phase 0 scaffolding for real-time multi-device sync, with optional password-protected
-private trips. Not wired into the app yet — see `src/services/cloudSyncService.ts` and
-`src/services/featureFlags.ts`. Phase 1 wires them into `tripStore.ts`.
+Real-time multi-device sync, with optional password-protected private trips. Live in
+production — see `src/services/cloudSyncService.ts`, `src/services/featureFlags.ts`, and
+`src/store/tripStore.ts`.
 
-## One-time setup
+## One-time setup (production)
 
 1. Create a Supabase project (free tier).
-2. Run `schema.sql` against it (SQL Editor, or `supabase db push`).
+2. Run `schema.sql` against it (SQL Editor, or `supabase db push`) — safe to re-run, see
+   its header comment.
 3. Set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` as **server-only** env vars in
    Vercel (and `.env.local` for local dev). Unlike the OCR/JSONBin keys these are not
    `VITE_`-prefixed and must never reach the client bundle — the service-role key
@@ -15,6 +16,42 @@ private trips. Not wired into the app yet — see `src/services/cloudSyncService
 4. Create a Vercel Edge Config store, link it, and set `cloud_sync_enabled` to `true`
    when you want v2 live. `/api/flags` reads it with `cache-control: no-store`, so
    flipping it takes effect on the next page load — no redeploy needed.
+
+## Preview / Development: a separate schema, not a separate project
+
+Preview and Development share production's Supabase project but write to a `dev` schema
+instead of `public`, so a broken preview deploy can't touch production's `trips` table —
+`api/_lib/supabaseAdmin.ts` reads `SUPABASE_SCHEMA` (default `public`) and passes it to
+`createClient`'s `db.schema` option. To set this up on a project that only has `public`:
+
+1. Create the schema and apply `schema.sql` to it (the script is schema-agnostic —
+   unqualified names resolve via `search_path`):
+   ```sql
+   create schema if not exists dev;
+   set search_path to dev, public;
+   -- then run schema.sql's contents
+   ```
+2. **Expose the schema over the API** — Supabase's PostgREST only serves `public` (and
+   `graphql_public`) by default. Dashboard → Settings → API → "Exposed schemas" → add
+   `dev`. Without this, every `.from()`/`.rpc()` call against it 404s.
+3. **Grant the API roles access** — a schema you create yourself doesn't inherit the
+   grants Supabase wires up for `public` automatically:
+   ```sql
+   grant usage on schema dev to anon, authenticated, service_role;
+   grant all on all tables in schema dev to anon, authenticated, service_role;
+   grant all on all sequences in schema dev to anon, authenticated, service_role;
+   grant execute on all functions in schema dev to anon, authenticated, service_role;
+   alter default privileges in schema dev grant all on tables to anon, authenticated, service_role;
+   alter default privileges in schema dev grant all on sequences to anon, authenticated, service_role;
+   alter default privileges in schema dev grant execute on functions to anon, authenticated, service_role;
+   ```
+4. Set `SUPABASE_SCHEMA=dev` as a Vercel env var scoped to Preview and Development only
+   (leave Production unset — it defaults to `public`).
+
+`.github/workflows/ci.yml`'s `schema-check` job applies `schema.sql` twice against a
+throwaway `postgres:17` container on every push/PR — the second apply is what actually
+proves a promote won't break an already-migrated database (a fresh-apply-only test would
+pass even if, say, the `creator_token_hash` migration line regressed to non-idempotent).
 
 ## Access model
 

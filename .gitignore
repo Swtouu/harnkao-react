@@ -37,3 +37,9 @@ vite.config.ts.timestamp-*
 
 # SonarQube scanner cache (local sonar-scanner runs)
 .scannerwork/
+.env*
+
+# auto-installed by `vercel integration add` — local tooling, not project source
+.agents/
+.claude/
+skills-lock.json
