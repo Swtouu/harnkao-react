@@ -4,6 +4,8 @@
     { "source": "/((?!api/|@vite|@react-refresh|@id|@fs|src/|node_modules/).*)", "destination": "/index.html" }
   ],
   "functions": {
-    "api/ocr.ts": { "maxDuration": 25 }
+    "api/ocr.ts": { "maxDuration": 25 },
+    "api/receipt.ts": { "maxDuration": 25 },
+    "api/trip-stream.ts": { "maxDuration": 270 }
   }
 }

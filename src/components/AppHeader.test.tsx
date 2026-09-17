@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import AppHeader from './AppHeader'
@@ -50,5 +50,31 @@ describe('AppHeader', () => {
     render(<AppHeader theme="light" onToggleTheme={() => {}} />)
     await user.selectOptions(screen.getByTitle('Display currency'), 'USD')
     expect(useCurrencyStore.getState().displayCurrency).toBe('USD')
+  })
+})
+
+describe('AppHeader — visibility badge', () => {
+  afterEach(() => {
+    useTripStore.setState({ cloudEnabled: false })
+  })
+
+  it('is not shown when the trip is not cloud-synced', () => {
+    render(<AppHeader theme="light" onToggleTheme={() => {}} />)
+    expect(screen.queryByText(/Public|Private/)).not.toBeInTheDocument()
+  })
+
+  it('shows Public for a cloud-synced trip with no visibility set (default)', () => {
+    useTripStore.setState(s => ({ cloudEnabled: true, current: { ...s.current, cloudSync: true } }))
+    render(<AppHeader theme="light" onToggleTheme={() => {}} />)
+    expect(screen.getByText(/🌐 Public/)).toBeInTheDocument()
+  })
+
+  it('shows Private for a cloud-synced private trip', () => {
+    useTripStore.setState(s => ({
+      cloudEnabled: true,
+      current: { ...s.current, cloudSync: true, visibility: 'private' }
+    }))
+    render(<AppHeader theme="light" onToggleTheme={() => {}} />)
+    expect(screen.getByText(/🔒 Private/)).toBeInTheDocument()
   })
 })

@@ -19,6 +19,9 @@ export default function TripsModal({ onClose }: Props) {
   const setVisibility   = useTripStore(s => s.setVisibility)
   const autoApplyRemote = useTripStore(s => s.autoApplyRemote)
   const setAutoApplyRemote = useTripStore(s => s.setAutoApplyRemote)
+  const pendingCloudDeletes = useTripStore(s => s.pendingCloudDeletes)
+  const retrying         = useTripStore(s => s.retryingCloudDeletes)
+  const retryPendingCloudDeletes = useTripStore(s => s.retryPendingCloudDeletes)
   const showToast       = useToastStore(s => s.show)
 
   const [settingPrivate, setSettingPrivate] = useState(false)
@@ -37,6 +40,7 @@ export default function TripsModal({ onClose }: Props) {
   }
 
   async function handleGoPublic() {
+    if (!confirm('Make this trip public? Anyone with the link will be able to view its expenses and receipt photos, with no password.')) return
     const ok = await setVisibility('public')
     if (!ok) showToast('Could not make trip public — try again.')
   }
@@ -176,6 +180,17 @@ export default function TripsModal({ onClose }: Props) {
                 />
                 Auto-apply a friend's changes when they sync
               </label>
+              {pendingCloudDeletes.length > 0 && (
+                <p className="modal-desc" style={{ marginTop: '0.5rem' }}>
+                  {pendingCloudDeletes.length === 1
+                    ? '1 deleted trip\'s cloud copy could not be removed.'
+                    : `${pendingCloudDeletes.length} deleted trips' cloud copies could not be removed.`}
+                  {' '}
+                  <button className="btn btn-xs" onClick={retryPendingCloudDeletes} disabled={retrying}>
+                    {retrying ? 'Retrying…' : 'Retry now'}
+                  </button>
+                </p>
+              )}
             </div>
           </>
         )}

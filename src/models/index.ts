@@ -17,6 +17,9 @@ export interface Expense {
   splitWith: string[]
   customAmounts: Record<string, string>
   category: Category
+  // Supabase Storage object path (cloud-synced trips only) — absent on every expense
+  // saved before this existed, and on any expense created for a non-synced trip
+  receiptPath?: string | null
 }
 
 export interface Trip {

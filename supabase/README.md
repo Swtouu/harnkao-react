@@ -16,6 +16,7 @@ production — see `src/services/cloudSyncService.ts`, `src/services/featureFlag
 4. Create a Vercel Edge Config store, link it, and set `cloud_sync_enabled` to `true`
    when you want v2 live. `/api/flags` reads it with `cache-control: no-store`, so
    flipping it takes effect on the next page load — no redeploy needed.
+5. Create the `receipts` Storage bucket for receipt attachments — see its own section below.
 
 ## Preview / Development: a separate schema, not a separate project
 
@@ -53,6 +54,32 @@ throwaway `postgres:17` container on every push/PR — the second apply is what 
 proves a promote won't break an already-migrated database (a fresh-apply-only test would
 pass even if, say, the `creator_token_hash` migration line regressed to non-idempotent).
 
+## Receipt attachments — Storage bucket setup
+
+Keeping a scanned receipt's photo (see `api/receipt.ts`, `src/services/cloudSyncService.ts`'s
+`uploadReceipt`/`getReceiptUrl`) needs one private Storage bucket per environment. This is a
+manual, one-time step — it does **not** belong in `schema.sql`: CI's `schema-check` job applies
+that script against a throwaway plain `postgres:17` container, which has no `storage` schema at
+all, so any bucket-creation SQL there would fail every push/PR.
+
+1. Dashboard → Storage → New bucket → name it `receipts`, **Private** (never public — a public
+   bucket would let anyone with an object's path skip the `api/receipt.ts` auth check entirely,
+   reopening the enumeration gap the rest of this doc closes).
+2. No bucket policies needed — like `trips`/`trip_sessions`, the browser never talks to Storage
+   directly, only `api/receipt.ts` does, using the same service-role key.
+3. Set `SUPABASE_RECEIPTS_BUCKET` as a Vercel env var if you want a name other than the `receipts`
+   default (`api/receipt.ts` falls back to `receipts` when unset).
+
+**Preview/Development isolation**: `SUPABASE_SCHEMA=dev` (above) protects the `trips` table, but
+Storage buckets aren't schema-scoped — a preview deploy would otherwise upload into production's
+`receipts` bucket. Create a second bucket (e.g. `receipts-dev`) and set
+`SUPABASE_RECEIPTS_BUCKET=receipts-dev` scoped to Preview and Development only, the same way
+`SUPABASE_SCHEMA` is scoped.
+
+**Known, accepted gap**: deleting an expense or a trip does not delete its receipt object from
+Storage — orphaned objects are not retried, the same accepted trade-off as an undeletable trip
+row (see `tripStore.ts`'s `deleteTrip` above).
+
 ## Access model
 
 The browser **never** talks to Supabase directly — no anon key is used anywhere in the
@@ -85,6 +112,14 @@ since the client can't query the table at all, there's nothing to `select *` fro
 
 ## Realtime
 
-No websockets — `cloudSyncService.ts`'s `subscribeTrip()` short-polls `GET /api/trip`
-every few seconds. Simpler than relaying Supabase Realtime through an SSE-streaming edge
-function, at the cost of a few seconds of latency, which is fine for a trip-expense app.
+`cloudSyncService.ts`'s `subscribeTrip()` opens an `EventSource` against `api/trip-stream.ts`,
+which relays Supabase Realtime's `postgres_changes` over SSE — any error (auth, not-found,
+network) falls back to the original short-polling `GET /api/trip` for that subscription.
+
+Realtime's client needs a live WebSocket, which Vercel's Edge runtime doesn't support — so
+`api/trip-stream.ts` runs on the **Node.js** runtime while every other `api/*.ts` here stays
+on Edge (via the `ws` npm package as the transport; still only the service-role key, never
+sent to the browser). This needs one extra one-time step beyond `schema.sql` (which already
+adds `trips` to the `supabase_realtime` publication): confirm Realtime is enabled for the
+project — Dashboard → Database → Replication should show `trips` under `supabase_realtime`
+once `schema.sql` has run.

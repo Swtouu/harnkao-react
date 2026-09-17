@@ -17,6 +17,9 @@ export default function AppHeader({ theme, onToggleTheme }: Props) {
   const tripDateStart = useTripStore(s => s.current.tripDateStart)
   const tripDateEnd   = useTripStore(s => s.current.tripDateEnd)
   const updateTripMeta = useTripStore(s => s.updateTripMeta)
+  const cloudEnabled  = useTripStore(s => s.cloudEnabled)
+  const cloudSync     = useTripStore(s => s.current.cloudSync)
+  const visibility    = useTripStore(s => s.current.visibility)
 
   const displayCurrency   = useCurrencyStore(s => s.displayCurrency)
   const setDisplayCurrency = useCurrencyStore(s => s.setDisplayCurrency)
@@ -37,6 +40,12 @@ export default function AppHeader({ theme, onToggleTheme }: Props) {
             </div>
 
             <div className="header-actions">
+              {cloudEnabled && cloudSync && (
+                <span className="visibility-pill" title="Cloud sync visibility for this trip">
+                  {visibility === 'private' ? '🔒 Private' : '🌐 Public'}
+                </span>
+              )}
+
               <div className="currency-pill">
                 <select
                   value={displayCurrency}

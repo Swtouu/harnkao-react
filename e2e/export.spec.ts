@@ -36,3 +36,16 @@ test('PNG export downloads an image named after the trip', async ({ page }) => {
   ])
   expect(download.suggestedFilename()).toBe('beach_trip_summary.png')
 })
+
+test('CSV export downloads a file named after the trip with the expense row', async ({ page }) => {
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: '📄 CSV' }).click()
+  ])
+  expect(download.suggestedFilename()).toBe('beach_trip_expenses.csv')
+  const path = await download.path()
+  const fs = await import('fs')
+  const text = fs.readFileSync(path!, 'utf-8')
+  expect(text).toContain('Date,Description,Category,Amount,Currency,Amount (THB),Paid by,Split with')
+  expect(text).toContain('300')
+})

@@ -78,12 +78,37 @@ export async function pullTrip(id: string): Promise<PullResult> {
   return { trip: data }
 }
 
-// Short polling, not a websocket — see supabase/README.md for why. `onLocked`/`onNotFound`
-// fire on a tick finding the session expired or the row gone (a network error just skips the tick).
-export function subscribeTrip(
+export type UploadReceiptResult = { path: string } | { requiresPassword: true } | { error: true }
+
+// Only ever called for a cloud-synced trip — the browser still never talks to Supabase
+// Storage directly, same as the trips table (see api/receipt.ts).
+export async function uploadReceipt(tripId: string, file: File): Promise<UploadReceiptResult> {
+  const form = new FormData()
+  form.append('tripId', tripId)
+  form.append('file', file)
+  const res = await fetch('/api/receipt', { method: 'POST', headers: sessionHeaders(tripId), body: form })
+  if (res.status === 401) return { requiresPassword: true }
+  if (!res.ok) return { error: true }
+  const { path } = (await res.json()) as { path: string }
+  return { path }
+}
+
+// Signed urls expire, so the path (not a url) is what's stored on the expense — this
+// fetches a fresh one for the current viewer just before it's used.
+export async function getReceiptUrl(tripId: string, path: string): Promise<string | null> {
+  const url = `/api/receipt?tripId=${encodeURIComponent(tripId)}&path=${encodeURIComponent(path)}`
+  const res = await fetch(url, { headers: sessionHeaders(tripId) })
+  if (!res.ok) return null
+  const { url: signedUrl } = (await res.json()) as { url: string }
+  return signedUrl
+}
+
+// `onLocked`/`onNotFound` fire on a tick finding the session expired or the row gone
+// (a network error just skips the tick).
+function subscribeViaPolling(
   id: string,
   onChange: (trip: Trip) => void,
-  intervalMs = 4000,
+  intervalMs: number,
   onLocked?: () => void,
   onNotFound?: () => void
 ): () => void {
@@ -101,4 +126,35 @@ export function subscribeTrip(
 
   timer = setTimeout(tick, intervalMs)
   return () => { stopped = true; clearTimeout(timer) }
+}
+
+// Realtime via api/trip-stream.ts (Node, see its own comment for why) when the browser
+// supports EventSource; short-polling GET /api/trip (subscribeViaPolling) otherwise.
+export function subscribeTrip(
+  id: string,
+  onChange: (trip: Trip) => void,
+  intervalMs = 4000,
+  onLocked?: () => void,
+  onNotFound?: () => void
+): () => void {
+  if (typeof EventSource !== 'function') return subscribeViaPolling(id, onChange, intervalMs, onLocked, onNotFound)
+
+  let stopped = false
+  let fellBack: (() => void) | null = null
+  const token = sessionTokens.get(id)
+  const es = new EventSource(`/api/trip-stream?id=${encodeURIComponent(id)}${token ? `&session=${encodeURIComponent(token)}` : ''}`)
+
+  es.onmessage = e => {
+    const { data } = JSON.parse(e.data) as { data: Trip }
+    onChange(data)
+  }
+  // any error — auth, not-found, or a network blip — is terminal for this stream; fall
+  // back to polling, which already re-derives auth/locked/notfound correctly per tick
+  es.onerror = () => {
+    if (stopped || fellBack) return
+    es.close()
+    fellBack = subscribeViaPolling(id, onChange, intervalMs, onLocked, onNotFound)
+  }
+
+  return () => { stopped = true; es.close(); fellBack?.() }
 }

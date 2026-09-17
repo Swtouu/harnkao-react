@@ -37,6 +37,34 @@ test('scanning a bank-transfer slip fills amount, date, description, and matched
   await expect(card.locator('.field-payer')).toHaveValue('ศิวัจน์')
 })
 
+test('a receipt dated outside the trip dates offers to extend them, and does so on confirm', async ({ page }) => {
+  // narrow the trip to day 1–5 of the current month, so the slip's day-16 date falls outside it
+  await page.locator('.trip-date-input').first().click()
+  await page.getByRole('button', { name: '1', exact: true }).click()
+  await page.locator('.trip-date-input').nth(1).click()
+  await page.getByRole('button', { name: '5', exact: true }).click()
+
+  await page.route('**/api/ocr', route => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ text: SLIP_TEXT })
+  }))
+
+  page.once('dialog', dialog => {
+    expect(dialog.message()).toContain('outside the trip\'s dates')
+    dialog.accept()
+  })
+  await page.setInputFiles('input[type="file"]', {
+    name: 'receipt.jpg',
+    mimeType: 'image/jpeg',
+    buffer: Buffer.from('fake-image-bytes')
+  })
+
+  await expect(page.getByText(/^Detected/)).toBeVisible()
+  await expect(page.locator('.trip-date-input').nth(1)).not.toContainText('End date')
+  await expect(page.locator('.date-range-warn')).toHaveCount(0)
+})
+
 test('adds a blank expense with a failure toast when both cloud OCR and the Tesseract fallback fail', async ({ page }) => {
   await page.route('**/api/ocr', route => route.fulfill({ status: 502, body: 'OCR upstream failed' }))
   // Tesseract's CDN script itself failing to load is what makes scanReceipt() reject end-to-end

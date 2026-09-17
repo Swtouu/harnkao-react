@@ -3,14 +3,19 @@ import { useTripStore } from '../store/tripStore'
 import { useToastStore } from '../store/toastStore'
 import ExpenseCard from '../components/ExpenseCard'
 import PersonList from '../components/PersonList'
+import ReceiptGalleryModal from '../components/ReceiptGalleryModal'
 import { scanReceipt } from '../services/receiptService'
+import { uploadReceipt } from '../services/cloudSyncService'
 
 export default function TripScreen() {
-  const current     = useTripStore(s => s.current)
-  const addExpense   = useTripStore(s => s.addExpense)
-  const showToast    = useToastStore(s => s.show)
+  const current        = useTripStore(s => s.current)
+  const addExpense      = useTripStore(s => s.addExpense)
+  const updateTripMeta  = useTripStore(s => s.updateTripMeta)
+  const showToast       = useToastStore(s => s.show)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [scanning, setScanning] = useState(false)
+  const [galleryOpen, setGalleryOpen] = useState(false)
+  const receiptCount = current.expenses.filter(e => e.receiptPath).length
 
   async function handleReceiptFile(ev: ChangeEvent<HTMLInputElement>) {
     const file = ev.target.files?.[0]
@@ -19,14 +24,28 @@ export default function TripScreen() {
 
     setScanning(true)
     showToast('Scanning receipt…')
+    // best-effort: a failed upload shouldn't block adding the expense from OCR
+    const receiptPath = current.cloudSync
+      ? await uploadReceipt(current.id, file).then(r => 'path' in r ? r.path : null, () => null)
+      : null
+    // an attempted (cloudSync on) upload that came back with no path failed silently otherwise
+    const receiptNote = current.cloudSync && !receiptPath ? ' (receipt photo could not be saved)' : ''
     try {
       const { amount, date, merchant, payer } = await scanReceipt(file, current.people)
-      addExpense({ amount: amount ?? undefined, date: date ?? undefined, desc: merchant ?? undefined, payer: payer ?? undefined })
+      addExpense({ amount: amount ?? undefined, date: date ?? undefined, desc: merchant ?? undefined, payer: payer ?? undefined, receiptPath })
       const found = [merchant, amount, date, payer].filter(Boolean)
-      showToast(found.length ? `Detected ${found.join(' · ')} — check it and adjust if needed` : 'Could not detect receipt details — expense added, fill it in')
+      showToast((found.length ? `Detected ${found.join(' · ')} — check it and adjust if needed` : 'Could not detect receipt details — expense added, fill it in') + receiptNote)
+
+      const { tripDateStart, tripDateEnd } = current
+      const before = tripDateStart && date && date < tripDateStart
+      const after  = tripDateEnd && date && date > tripDateEnd
+      if (date && (before || after) && confirm(`This receipt's date (${date}) is outside the trip's dates. Update the trip's dates to include it?`)) {
+        if (before) updateTripMeta('tripDateStart', date)
+        if (after)  updateTripMeta('tripDateEnd', date)
+      }
     } catch {
-      addExpense()
-      showToast('Could not scan receipt — expense added, fill it in')
+      addExpense({ receiptPath })
+      showToast('Could not scan receipt — expense added, fill it in' + receiptNote)
     } finally {
       setScanning(false)
     }
@@ -67,12 +86,19 @@ export default function TripScreen() {
             >
               {scanning ? 'Scanning…' : '📷 Scan receipt'}
             </button>
+            {receiptCount > 0 && (
+              <button className="btn btn-soft" onClick={() => setGalleryOpen(true)}>
+                🖼 Receipts ({receiptCount})
+              </button>
+            )}
             <button className="btn btn-soft" onClick={() => addExpense()}>
               + Add expense
             </button>
           </div>
         </div>
       </div>
+
+      {galleryOpen && <ReceiptGalleryModal onClose={() => setGalleryOpen(false)} />}
     </div>
   )
 }

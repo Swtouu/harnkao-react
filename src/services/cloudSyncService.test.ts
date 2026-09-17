@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { unlockTrip, pushTrip, pullTrip, subscribeTrip, deleteCloudTrip, _resetSessions } from './cloudSyncService'
+import { unlockTrip, pushTrip, pullTrip, subscribeTrip, deleteCloudTrip, uploadReceipt, getReceiptUrl, _resetSessions } from './cloudSyncService'
 import type { Trip } from '../models'
 
 function trip(overrides: Partial<Trip> = {}): Trip {
@@ -71,6 +71,11 @@ describe('pullTrip', () => {
   it('reports notFound on 404', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 404 })))
     expect(await pullTrip('trip_abc')).toEqual({ notFound: true })
+  })
+
+  it('throws on any other failure', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 502 })))
+    await expect(pullTrip('trip_abc')).rejects.toThrow()
   })
 })
 
@@ -150,6 +155,103 @@ describe('subscribeTrip', () => {
     expect(onNotFound).toHaveBeenCalledOnce()
     expect(onChange).not.toHaveBeenCalled()
     unsubscribe()
+  })
+})
+
+describe('subscribeTrip — realtime (EventSource)', () => {
+  class FakeEventSource {
+    static instances: FakeEventSource[] = []
+    url: string
+    onmessage: ((e: MessageEvent) => void) | null = null
+    onerror: (() => void) | null = null
+    closed = false
+    constructor(url: string) { this.url = url; FakeEventSource.instances.push(this) }
+    close() { this.closed = true }
+  }
+
+  beforeEach(() => {
+    FakeEventSource.instances = []
+    vi.stubGlobal('EventSource', FakeEventSource)
+  })
+
+  it('forwards each message and carries the remembered session token in the url', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ sessionToken: 'tok-3' }) })))
+    await unlockTrip('trip_abc', 'right')
+
+    const onChange = vi.fn()
+    const unsubscribe = subscribeTrip('trip_abc', onChange, 1000)
+    const es = FakeEventSource.instances[0]
+    expect(es.url).toBe('/api/trip-stream?id=trip_abc&session=tok-3')
+
+    es.onmessage?.({ data: JSON.stringify({ data: trip({ tripName: 'Live' }) }) } as MessageEvent)
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ tripName: 'Live' }))
+
+    unsubscribe()
+    expect(es.closed).toBe(true)
+  })
+
+  it('falls back to polling on a stream error', async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ data: trip({ tripName: 'Polled after fallback' }) }) })))
+    const onChange = vi.fn()
+    const unsubscribe = subscribeTrip('trip_abc', onChange, 1000)
+    const es = FakeEventSource.instances[0]
+
+    es.onerror?.()
+    expect(es.closed).toBe(true)
+
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ tripName: 'Polled after fallback' }))
+    unsubscribe()
+  })
+})
+
+describe('uploadReceipt', () => {
+  it('posts the file as multipart form data and returns the path', async () => {
+    const fetchSpy = vi.fn(async (_url: string, _init?: RequestInit) => ({ ok: true, json: async () => ({ path: 'trip_abc/x.jpg' }) }))
+    vi.stubGlobal('fetch', fetchSpy)
+    const file = new File(['x'], 'r.jpg', { type: 'image/jpeg' })
+    const result = await uploadReceipt('trip_abc', file)
+    expect(result).toEqual({ path: 'trip_abc/x.jpg' })
+    const [url, init] = fetchSpy.mock.calls[0]
+    expect(url).toBe('/api/receipt')
+    expect(init?.body).toBeInstanceOf(FormData)
+  })
+
+  it('sends the remembered session token for a private trip', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ sessionToken: 'tok-3' }) })))
+    await pushTrip(trip({ id: 'trip_priv' }), { visibility: 'private', password: 'hunter2' })
+
+    const fetchSpy = vi.fn(async (_url: string, _init?: RequestInit) => ({ ok: true, json: async () => ({ path: 'trip_priv/x.jpg' }) }))
+    vi.stubGlobal('fetch', fetchSpy)
+    await uploadReceipt('trip_priv', new File(['x'], 'r.jpg', { type: 'image/jpeg' }))
+    const [, init] = fetchSpy.mock.calls[0]
+    expect((init?.headers as Record<string, string>)['x-trip-session']).toBe('tok-3')
+  })
+
+  it('reports requiresPassword on a 401 without throwing', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 401 })))
+    expect(await uploadReceipt('trip_abc', new File(['x'], 'r.jpg', { type: 'image/jpeg' }))).toEqual({ requiresPassword: true })
+  })
+
+  it('reports error on any other failure, without throwing', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 502 })))
+    expect(await uploadReceipt('trip_abc', new File(['x'], 'r.jpg', { type: 'image/jpeg' }))).toEqual({ error: true })
+  })
+})
+
+describe('getReceiptUrl', () => {
+  it('fetches a signed url for the given trip and path', async () => {
+    const fetchSpy = vi.fn(async (_url: string) => ({ ok: true, json: async () => ({ url: 'https://signed.example/x' }) }))
+    vi.stubGlobal('fetch', fetchSpy)
+    const url = await getReceiptUrl('trip_abc', 'trip_abc/x.jpg')
+    expect(url).toBe('https://signed.example/x')
+    expect(fetchSpy.mock.calls[0][0]).toContain('tripId=trip_abc')
+  })
+
+  it('returns null on failure instead of throwing', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 404 })))
+    expect(await getReceiptUrl('trip_abc', 'trip_abc/x.jpg')).toBeNull()
   })
 })
 

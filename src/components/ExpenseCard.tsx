@@ -1,7 +1,10 @@
+import { useState } from 'react'
 import { useTripStore } from '../store/tripStore'
 import { useCurrencyStore } from '../store/currencyStore'
+import { useToastStore } from '../store/toastStore'
 import { CURRENCIES, CATEGORIES, CAT_EMOJI, SYM, NODEC, AVATAR_CLASSES } from '../constants'
 import { formatTHB } from '../services/currencyService'
+import { getReceiptUrl } from '../services/cloudSyncService'
 import DatePicker from './DatePicker'
 import type { Expense } from '../models'
 
@@ -79,6 +82,7 @@ function ExpenseFooter({ e, people }: { e: Expense; people: string[] }) {
 
 export default function ExpenseCard({ expense: e, index }: Props) {
   const current             = useTripStore(s => s.current)
+  const showToast           = useToastStore(s => s.show)
   const updateExpense       = useTripStore(s => s.updateExpense)
   const rates               = useCurrencyStore(s => s.rates)
   const tripMin = current.tripDateStart || undefined
@@ -86,9 +90,35 @@ export default function ExpenseCard({ expense: e, index }: Props) {
   const dateOutOfRange = !!(e.date && ((tripMin && e.date < tripMin) || (tripMax && e.date > tripMax)))
   const removeExpense       = useTripStore(s => s.removeExpense)
   const duplicateExpense    = useTripStore(s => s.duplicateExpense)
+  const repeatExpense       = useTripStore(s => s.repeatExpense)
   const toggleSplit         = useTripStore(s => s.toggleSplit)
   const setSplitMode        = useTripStore(s => s.setSplitMode)
   const updateCustomAmount  = useTripStore(s => s.updateCustomAmount)
+  const [repeatOpen, setRepeatOpen] = useState(false)
+  const [repeatUntil, setRepeatUntil] = useState('')
+
+  function handleRepeat() {
+    if (!repeatUntil) return
+    repeatExpense(e.id, repeatUntil)
+    setRepeatOpen(false)
+    setRepeatUntil('')
+  }
+
+  async function viewReceipt() {
+    const url = await getReceiptUrl(current.id, e.receiptPath!)
+    if (url) window.open(url, '_blank')
+    else showToast('Could not load the receipt photo')
+  }
+
+  function openRepeat() {
+    if (!repeatOpen && e.date) {
+      // seed with the day after so the picker opens on the expense's own month, not today's
+      const next = new Date(e.date + 'T00:00:00Z')
+      next.setUTCDate(next.getUTCDate() + 1)
+      setRepeatUntil(next.toISOString().slice(0, 10))
+    }
+    setRepeatOpen(o => !o)
+  }
 
   return (
     <div className="expense-card">
@@ -157,6 +187,10 @@ export default function ExpenseCard({ expense: e, index }: Props) {
             onChange={ev => updateExpense(e.id, 'notes', ev.target.value)}
           />
 
+          {e.receiptPath && (
+            <button type="button" className="btn btn-soft btn-xs" onClick={viewReceipt}>📎 Receipt</button>
+          )}
+
           <div className="payer-wrap">
             <span className="payer-lbl">Paid by</span>
             <select
@@ -178,12 +212,35 @@ export default function ExpenseCard({ expense: e, index }: Props) {
           aria-label="Duplicate expense"
         >⧉</button>
         <button
+          className="btn btn-soft btn-icon"
+          onClick={openRepeat}
+          title={e.date ? 'Repeat this expense on future days' : 'Set a date first to repeat'}
+          aria-label="Repeat expense"
+          disabled={!e.date}
+        >🔁</button>
+        <button
           className="btn btn-danger btn-icon"
           onClick={() => removeExpense(e.id)}
           title="Delete expense"
           aria-label="Delete expense"
         >✕</button>
       </div>
+
+      {repeatOpen && (
+        <div className="repeat-row">
+          <span className="hint">Repeat daily until</span>
+          <DatePicker
+            value={repeatUntil}
+            onChange={setRepeatUntil}
+            placeholder="End date"
+            className="field-date"
+            min={e.date}
+            max={tripMax}
+          />
+          <button className="btn btn-primary btn-xs" onClick={handleRepeat} disabled={!repeatUntil}>Repeat</button>
+          <button className="btn btn-soft btn-xs" onClick={() => setRepeatOpen(false)}>Cancel</button>
+        </div>
+      )}
 
       <div className="split-section">
         <div className="split-mode-row">

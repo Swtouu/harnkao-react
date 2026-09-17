@@ -42,3 +42,17 @@ alter table trip_sessions enable row level security;
 
 -- No policies, by design — the browser never talks to Supabase directly (see README.md).
 -- api/trip.ts and api/trip-access.ts use the service-role key, which bypasses RLS.
+
+-- Realtime replication for api/trip-stream.ts. `supabase_realtime` is a Supabase-platform
+-- publication, absent on CI's plain postgres:17 container — no-op there, not an error.
+do $$
+begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
+     and not exists (
+       select 1 from pg_publication_tables
+       where pubname = 'supabase_realtime' and schemaname = current_schema() and tablename = 'trips'
+     )
+  then
+    execute format('alter publication supabase_realtime add table %I.trips', current_schema());
+  end if;
+end $$;

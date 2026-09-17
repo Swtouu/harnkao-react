@@ -35,11 +35,16 @@ interface TripStore {
   // when false, an incoming poll update is held in pendingRemoteTrip instead of applied
   autoApplyRemote: boolean
   pendingRemoteTrip: Trip | null
+  // cloud trip ids whose row failed to delete — retried on app load and on 'online'
+  pendingCloudDeletes: string[]
+  // read by TripsModal instead of local state, same reason as syncStatus/visBusy above —
+  // a request in flight must survive the modal closing and reopening
+  retryingCloudDeletes: boolean
 
   createTrip: () => void
   switchTrip: (id: string) => void
   // resolves false when the trip had cloud sync on but its Supabase row could not be
-  // deleted (e.g. a locked private trip with no live session) — orphaned, not retried
+  // deleted (e.g. a locked private trip with no live session) — queued, see pendingCloudDeletes
   deleteTrip: (id: string) => Promise<boolean>
   updateTripMeta: (field: 'tripName' | 'tripDateStart' | 'tripDateEnd', value: string) => void
   loadSharedTrip: (partial: Partial<Trip>) => void
@@ -48,8 +53,9 @@ interface TripStore {
   removePerson: (name: string) => void
   setPromptPay: (name: string, id: string) => void
 
-  addExpense: (fields?: Partial<Pick<Expense, 'amount' | 'date' | 'desc' | 'payer'>>) => void
+  addExpense: (fields?: Partial<Pick<Expense, 'amount' | 'date' | 'desc' | 'payer' | 'receiptPath'>>) => void
   duplicateExpense: (id: number) => void
+  repeatExpense: (id: number, untilDate: string) => void
   removeExpense: (id: number) => void
   updateExpense: <K extends keyof Expense>(id: number, field: K, value: Expense[K]) => void
   toggleSplit: (id: number, person: string) => void
@@ -68,6 +74,7 @@ interface TripStore {
   setAutoApplyRemote: (enabled: boolean) => void
   applyPendingRemoteTrip: () => void
   dismissPendingRemoteTrip: () => void
+  retryPendingCloudDeletes: () => Promise<void>
 }
 
 export const useTripStore = create<TripStore>()(
@@ -80,6 +87,8 @@ export const useTripStore = create<TripStore>()(
       pendingPassword: null,
       autoApplyRemote: localStorage.getItem('hk_autoapply') !== '0',
       pendingRemoteTrip: null,
+      pendingCloudDeletes: readPendingCloudDeletes(),
+      retryingCloudDeletes: false,
 
       createTrip() {
         set({ current: emptyTrip() })
@@ -133,9 +142,12 @@ export const useTripStore = create<TripStore>()(
         if (!get().cloudEnabled || !hadCloudSync) return true
         try {
           const result = await deleteCloudTrip(id)
-          // requiresPassword means a locked private trip's row survives, orphaned — not retried
-          return !('requiresPassword' in result && result.requiresPassword)
+          // requiresPassword means a locked private trip's row survives — queue it for retry
+          const ok = !('requiresPassword' in result && result.requiresPassword)
+          if (!ok) queueFailedCloudDelete(id)
+          return ok
         } catch {
+          queueFailedCloudDelete(id)
           return false
         }
       },
@@ -204,7 +216,8 @@ export const useTripStore = create<TripStore>()(
           splitMode: 'equal',
           splitWith: [...current.people],
           customAmounts: {},
-          category: ''
+          category: '',
+          receiptPath: fields?.receiptPath ?? null
         }
         set(s => ({
           current: {
@@ -223,6 +236,35 @@ export const useTripStore = create<TripStore>()(
           const clone: Expense = { ...s.current.expenses[idx], id: Date.now() }
           const next = [...s.current.expenses]
           next.splice(idx + 1, 0, clone)
+          return { current: { ...s.current, expenses: next, settledTransfers: [] } }
+        })
+      },
+
+      repeatExpense(id, untilDate) {
+        set(s => {
+          const idx = s.current.expenses.findIndex(e => e.id === id)
+          if (idx === -1) return s
+          const original = s.current.expenses[idx]
+          if (!original.date || untilDate <= original.date) return s
+
+          const clones: Expense[] = []
+          const end = new Date(untilDate + 'T00:00:00Z')
+          let d = new Date(original.date + 'T00:00:00Z')
+          // count down from now, skipping any id already in use — ids stay below Date.now(),
+          // so a real future add (id >= Date.now()) can never land on one, unlike an ascending block
+          const usedIds = new Set(s.current.expenses.map(e => e.id))
+          let nextId = Date.now()
+          while (true) {
+            d = new Date(d.getTime() + 86_400_000)
+            if (d > end) break
+            do { nextId -= 1 } while (usedIds.has(nextId))
+            usedIds.add(nextId)
+            clones.push({ ...original, id: nextId, date: d.toISOString().slice(0, 10) })
+          }
+          if (clones.length === 0) return s
+
+          const next = [...s.current.expenses]
+          next.splice(idx + 1, 0, ...clones)
           return { current: { ...s.current, expenses: next, settledTransfers: [] } }
         })
       },
@@ -312,8 +354,11 @@ export const useTripStore = create<TripStore>()(
         const outcomes = await Promise.all(cloudTripIds.map(async id => {
           try {
             const result = await deleteCloudTrip(id)
-            return !('requiresPassword' in result && result.requiresPassword)
+            const ok = !('requiresPassword' in result && result.requiresPassword)
+            if (!ok) queueFailedCloudDelete(id)
+            return ok
           } catch {
+            queueFailedCloudDelete(id)
             return false
           }
         }))
@@ -333,7 +378,7 @@ export const useTripStore = create<TripStore>()(
       initCloudSync() {
         isCloudSyncEnabled().then(enabled => {
           set({ cloudEnabled: enabled })
-          if (enabled) loadCloudTrip(get().current)
+          if (enabled) { loadCloudTrip(get().current); retryPendingCloudDeletes() }
         })
       },
 
@@ -418,7 +463,9 @@ export const useTripStore = create<TripStore>()(
 
       dismissPendingRemoteTrip() {
         set({ pendingRemoteTrip: null })
-      }
+      },
+
+      retryPendingCloudDeletes
     }),
     {
       name: 'hk_store',
@@ -471,6 +518,22 @@ function pendingKey(tripId: string): string { return `hk_pending_${tripId}` }
 function markPending(tripId: string): void { localStorage.setItem(pendingKey(tripId), '1') }
 function clearPending(tripId: string): void { localStorage.removeItem(pendingKey(tripId)) }
 function isPending(tripId: string): boolean { return localStorage.getItem(pendingKey(tripId)) === '1' }
+
+// A cloud row whose deletion failed — retried on the next app load and on 'online'. Not
+// "hk_pending_..." — that prefix is swept wholesale by clearAllData below.
+const PENDING_CLOUD_DELETES_KEY = 'hk_cloud_delete_queue'
+function readPendingCloudDeletes(): string[] {
+  try { return JSON.parse(localStorage.getItem(PENDING_CLOUD_DELETES_KEY) ?? '[]') as string[] } catch { return [] }
+}
+function writePendingCloudDeletes(ids: string[]): void {
+  if (ids.length === 0) localStorage.removeItem(PENDING_CLOUD_DELETES_KEY)
+  else localStorage.setItem(PENDING_CLOUD_DELETES_KEY, JSON.stringify(ids))
+}
+function queueFailedCloudDelete(id: string): void {
+  const ids = readPendingCloudDeletes()
+  if (!ids.includes(id)) writePendingCloudDeletes([...ids, id])
+  useTripStore.setState({ pendingCloudDeletes: readPendingCloudDeletes() })
+}
 
 function stableStringify(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(stableStringify).join(',')}]`
@@ -535,9 +598,35 @@ function cancelPendingPush() {
   cancelRetry()
 }
 
+// Re-attempts every queued row from a delete/clearAllData that failed server-side —
+// a wrong outcome (requiresPassword) just re-queues, so this is safe to call freely.
+let retryInFlight = false
+async function retryPendingCloudDeletes(): Promise<void> {
+  if (retryInFlight) return
+  const ids = readPendingCloudDeletes()
+  if (ids.length === 0) return
+  retryInFlight = true
+  useTripStore.setState({ retryingCloudDeletes: true })
+  const succeededIds = (await Promise.all(ids.map(async id => {
+    try {
+      const result = await deleteCloudTrip(id)
+      return 'requiresPassword' in result && result.requiresPassword ? null : id
+    } catch {
+      return null
+    }
+  }))).filter((id): id is string => id !== null)
+  // merge, not overwrite — a delete that failed and queued while this call was still in
+  // flight (network round trip above) must survive even though it wasn't in our own snapshot
+  const remaining = readPendingCloudDeletes().filter(id => !succeededIds.includes(id))
+  writePendingCloudDeletes(remaining)
+  useTripStore.setState({ pendingCloudDeletes: remaining, retryingCloudDeletes: false })
+  retryInFlight = false
+}
+
 // The 3-attempt cap only bounds retries while still offline — once the browser reports
 // connectivity again, resume a push that gave up instead of waiting for an edit or reload.
 window.addEventListener('online', () => {
+  if (useTripStore.getState().cloudEnabled) retryPendingCloudDeletes()
   const { current, cloudEnabled, syncStatus } = useTripStore.getState()
   if (cloudEnabled && current.cloudSync && syncStatus === 'error' && isPending(current.id)) {
     retryCount = 0

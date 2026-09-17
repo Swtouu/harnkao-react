@@ -1,11 +1,14 @@
 // @vitest-environment jsdom
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import ExpenseCard from './ExpenseCard'
 import { useTripStore } from '../store/tripStore'
 import { useCurrencyStore } from '../store/currencyStore'
+import { useToastStore } from '../store/toastStore'
 import type { Expense } from '../models'
+vi.mock('../services/cloudSyncService', () => ({ getReceiptUrl: vi.fn() }))
+import { getReceiptUrl } from '../services/cloudSyncService'
 
 function currentExpense(): Expense {
   return useTripStore.getState().current.expenses[0]
@@ -18,6 +21,7 @@ beforeEach(() => {
   useTripStore.getState().addPerson('Bob')
   useTripStore.getState().addExpense()
   useCurrencyStore.setState({ displayCurrency: 'THB', rates: {}, source: 'offline', ageMinutes: 0 })
+  vi.mocked(getReceiptUrl).mockReset()
 })
 
 // ExpenseCard receives its expense as a prop rather than reading the store itself
@@ -117,6 +121,65 @@ describe('ExpenseCard — header actions', () => {
     renderCard()
     await user.click(screen.getByLabelText('Delete expense'))
     expect(useTripStore.getState().current.expenses).toHaveLength(0)
+  })
+})
+
+describe('ExpenseCard — repeat', () => {
+  it('disables the repeat button when the expense has no date', () => {
+    renderCard()
+    expect(screen.getByLabelText('Repeat expense')).toBeDisabled()
+  })
+
+  it('clones the expense onto each day up to the chosen end date', async () => {
+    const user = userEvent.setup()
+    useTripStore.getState().updateExpense(currentExpense().id, 'date', '2026-01-10')
+    renderCard()
+    await user.click(screen.getByLabelText('Repeat expense'))
+    await user.click(screen.getByText('11 Jan 2026')) // pre-filled to the day after the expense's own date
+    await user.click(screen.getByRole('button', { name: '12' }))
+    await user.click(screen.getByRole('button', { name: 'Repeat' }))
+    const { expenses } = useTripStore.getState().current
+    expect(expenses).toHaveLength(3)
+    expect(expenses.map(e => e.date)).toEqual(['2026-01-10', '2026-01-11', '2026-01-12'])
+  })
+
+  it('cancel closes the picker without adding any expense', async () => {
+    const user = userEvent.setup()
+    useTripStore.getState().updateExpense(currentExpense().id, 'date', '2026-01-10')
+    renderCard()
+    await user.click(screen.getByLabelText('Repeat expense'))
+    await user.click(screen.getByText('Cancel'))
+    expect(screen.queryByText('End date')).not.toBeInTheDocument()
+    expect(useTripStore.getState().current.expenses).toHaveLength(1)
+  })
+})
+
+describe('ExpenseCard — receipt attachment', () => {
+  it('shows no receipt link when the expense has no receiptPath', () => {
+    renderCard()
+    expect(screen.queryByText('📎 Receipt')).not.toBeInTheDocument()
+  })
+
+  it('opens a freshly fetched signed url in a new tab when clicked', async () => {
+    useTripStore.getState().updateExpense(currentExpense().id, 'receiptPath', 'trip1/x.jpg')
+    vi.mocked(getReceiptUrl).mockResolvedValue('https://signed.example/x')
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null)
+    const user = userEvent.setup()
+    renderCard()
+    await user.click(screen.getByText('📎 Receipt'))
+    expect(getReceiptUrl).toHaveBeenCalledWith(useTripStore.getState().current.id, 'trip1/x.jpg')
+    expect(openSpy).toHaveBeenCalledWith('https://signed.example/x', '_blank')
+  })
+
+  it('shows a toast instead of opening a tab when the signed url can\'t be fetched', async () => {
+    useTripStore.getState().updateExpense(currentExpense().id, 'receiptPath', 'trip1/x.jpg')
+    vi.mocked(getReceiptUrl).mockResolvedValue(null)
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null)
+    const user = userEvent.setup()
+    renderCard()
+    await user.click(screen.getByText('📎 Receipt'))
+    expect(openSpy).not.toHaveBeenCalled()
+    expect(useToastStore.getState().message).toBe('Could not load the receipt photo')
   })
 })
 

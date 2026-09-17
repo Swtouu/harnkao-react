@@ -30,3 +30,31 @@ test('picking a trip start date via the DatePicker updates the header', async ({
   await page.getByRole('button', { name: '15' }).first().click()
   await expect(page.locator('.trip-date-input').first()).not.toContainText('Start date')
 })
+
+test('repeating an expense clones it onto each following day up to the chosen end date', async ({ page }) => {
+  await page.getByRole('button', { name: '+ Add expense' }).click()
+  await page.getByPlaceholder('What was it?').fill('Breakfast')
+  await page.getByPlaceholder('Amount').fill('100')
+
+  // give the expense a known date via the field's own DatePicker
+  await page.locator('.field-date').click()
+  await page.getByRole('button', { name: '10' }).click()
+
+  await page.getByRole('button', { name: 'Repeat expense' }).click()
+  const repeatRow = page.locator('.repeat-row')
+  await repeatRow.locator('.field-date').click() // opens pre-filled to the day after
+  await page.getByRole('button', { name: '13' }).click()
+  await repeatRow.getByRole('button', { name: 'Repeat' }).click()
+
+  const cards = page.locator('.expense-card')
+  await expect(cards).toHaveCount(4)
+  for (let i = 0; i < 4; i++) {
+    await expect(cards.nth(i).getByPlaceholder('What was it?')).toHaveValue('Breakfast')
+    await expect(cards.nth(i).getByPlaceholder('Amount')).toHaveValue('100')
+  }
+})
+
+test('the repeat button is disabled until the expense has a date', async ({ page }) => {
+  await page.getByRole('button', { name: '+ Add expense' }).click()
+  await expect(page.getByRole('button', { name: 'Repeat expense' })).toBeDisabled()
+})

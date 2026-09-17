@@ -1,11 +1,16 @@
 import { test, expect } from '@playwright/test'
 
-test('deleting a cloud-synced trip whose row can\'t be removed still deletes it locally, with a toast', async ({ page }) => {
+test('deleting a cloud-synced trip whose row can\'t be removed still deletes it locally, with a toast, and retries', async ({ page }) => {
   await page.route('**/api/flags', route => route.fulfill({
     status: 200, contentType: 'application/json', body: JSON.stringify({ cloudSyncEnabled: true })
   }))
+  let deleteFails = true
   await page.route(url => url.pathname === '/api/trip', route => {
-    if (route.request().method() === 'DELETE') return route.fulfill({ status: 502, body: 'Server error' })
+    if (route.request().method() === 'DELETE') {
+      return deleteFails
+        ? route.fulfill({ status: 502, body: 'Server error' })
+        : route.fulfill({ status: 204 })
+    }
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({}) })
   })
 
@@ -22,6 +27,11 @@ test('deleting a cloud-synced trip whose row can\'t be removed still deletes it 
   // deleting the only trip switches to a fresh one, immediately re-indexed — not an empty list
   await expect(page.getByText('Untitled trip')).toBeVisible()
   await expect(page.locator('.trip-list-item')).toHaveCount(1)
+
+  await expect(page.getByText("1 deleted trip's cloud copy could not be removed.")).toBeVisible()
+  deleteFails = false
+  await page.getByText('Retry now').click()
+  await expect(page.getByText("1 deleted trip's cloud copy could not be removed.")).not.toBeVisible()
 })
 
 test('"Reset all data" reports how many cloud-synced trips could not be deleted', async ({ page }) => {

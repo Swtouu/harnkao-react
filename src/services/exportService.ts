@@ -177,6 +177,34 @@ async function loadHtml2Canvas(): Promise<Html2CanvasFn> {
   return (window as WinWithH2C).html2canvas!
 }
 
+function csvCell(s: string): string {
+  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
+}
+
+export function exportCSV(trip: Trip): void {
+  const header = ['Date', 'Description', 'Category', 'Amount', 'Currency', 'Amount (THB)', 'Paid by', 'Split with']
+  const rows = trip.expenses.map(e => {
+    const amt = parseFloat(e.amount) || 0
+    const rate = e.currency === 'THB' ? 1 : e.currencyRate
+    const amtTHB = rate && rate > 0 ? amt / rate : ''
+    const splitDesc = e.splitMode === 'equal'
+      ? e.splitWith.join('; ')
+      : trip.people.map(p => `${p} ${fmtCur(parseFloat(e.customAmounts[p]) || 0, e.currency)}`).join('; ')
+    return [e.date, e.desc, e.category, amt.toString(), e.currency, amtTHB.toString(), e.payer, splitDesc]
+  })
+
+  const csv = [header, ...rows].map(r => r.map(csvCell).join(',')).join('\r\n')
+  const blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' })
+  const url  = URL.createObjectURL(blob)
+  const slug = (trip.tripName || 'trip').replace(/[^a-z0-9]/gi, '_').toLowerCase()
+
+  const link = document.createElement('a')
+  link.download = `${slug}_expenses.csv`
+  link.href = url
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(url), 120_000)
+}
+
 export async function exportPNG(trip: Trip, summaryEl: HTMLElement): Promise<void> {
   const h2c   = await loadHtml2Canvas()
   const theme = document.documentElement.getAttribute('data-theme') ?? 'light'

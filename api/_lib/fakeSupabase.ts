@@ -2,6 +2,8 @@
 // update() merges fields (matching Postgrest); upsert() here fully replaces the row.
 export function fakeSupabase() {
   const tables = { trips: new Map<string, Record<string, unknown>>(), trip_sessions: new Map<string, Record<string, unknown>>() }
+  const objects = new Map<string, boolean>()
+  const channels = new Map<string, Array<(payload: unknown) => void>>()
 
   type Filter = (row: Record<string, unknown>) => boolean
 
@@ -64,6 +66,38 @@ export function fakeSupabase() {
           return { error: null }
         }
       }
+    },
+    // in-memory stand-in for Supabase Storage — no real bytes/signing, just presence tracking
+    storage: {
+      from(bucket: string) {
+        return {
+          async upload(path: string) {
+            objects.set(`${bucket}/${path}`, true)
+            return { data: { path }, error: null }
+          },
+          async createSignedUrl(path: string, expiresIn: number) {
+            if (!objects.has(`${bucket}/${path}`)) return { data: null, error: { message: 'Object not found' } }
+            return { data: { signedUrl: `https://fake.supabase.co/${bucket}/${path}?token=fake&exp=${expiresIn}` }, error: null }
+          }
+        }
+      }
+    },
+    // in-memory stand-in for Realtime — trip-stream.test.ts drives it via _emitChange
+    channel(name: string) {
+      const listeners: Array<(payload: unknown) => void> = channels.get(name) ?? []
+      channels.set(name, listeners)
+      const chan = {
+        on(_event: string, _filter: unknown, cb: (payload: unknown) => void) {
+          listeners.push(cb)
+          return chan
+        },
+        subscribe() { return chan }
+      }
+      return chan
+    },
+    removeChannel(_channel: unknown) {},
+    _emitChange(channelName: string, row: Record<string, unknown>) {
+      channels.get(channelName)?.forEach(cb => cb({ new: row }))
     },
     _tables: tables
   }

@@ -94,6 +94,7 @@ Deployed on Vercel (`vercel.json`: Vite framework preset, SPA rewrite, `api/ocr.
 | `OPENTYPHOON_API_KEY` | Cloud receipt OCR (`api/ocr.ts`) | Without it the endpoint 503s and the app falls back to on-device Tesseract — not a hard deploy requirement. |
 | `SUPABASE_URL` | v2 cloud sync (`api/trip.ts`, `api/trip-access.ts`) | Server-only, never `VITE_`-prefixed — must not reach the client bundle. |
 | `SUPABASE_SERVICE_ROLE_KEY` | v2 cloud sync | Same as above; bypasses RLS. See `supabase/README.md` for the one-time schema setup. |
+| `SUPABASE_RECEIPTS_BUCKET` | Receipt attachments (`api/receipt.ts`) | Optional — defaults to `receipts`. See `supabase/README.md` for the one-time Storage bucket setup. |
 
 v2 cloud sync additionally needs a **Vercel Edge Config store** linked to the project, with its `cloud_sync_enabled` key set to `true` — `api/flags.ts` reads it via the auto-injected `EDGE_CONFIG` connection string, not a variable you set by hand. See `supabase/README.md` for the full setup.
 

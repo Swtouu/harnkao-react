@@ -4,7 +4,7 @@ import { useCurrencyStore } from '../store/currencyStore'
 import { useToastStore } from '../store/toastStore'
 import { computeBalances, computeSettlements } from '../services/settlementService'
 import { formatTHB } from '../services/currencyService'
-import { exportPDF, exportPNG } from '../services/exportService'
+import { exportPDF, exportPNG, exportCSV } from '../services/exportService'
 import { CAT_EMOJI, AVATAR_CLASSES } from '../constants'
 import SettlementList from '../components/SettlementList'
 
@@ -48,6 +48,10 @@ export default function SummaryScreen() {
     }
   }
 
+  function handleExportCSV() {
+    exportCSV(current)
+  }
+
   async function handleExportPNG() {
     if (!summaryRef.current) return
     showToast('Preparing PNG…')
@@ -72,6 +76,7 @@ export default function SummaryScreen() {
           <span className="export-bar-label">Export</span>
           <button className="btn btn-soft btn-xs" onClick={handleExportPDF}>🖨 PDF</button>
           <button className="btn btn-soft btn-xs" onClick={handleExportPNG}>🖼 PNG</button>
+          <button className="btn btn-soft btn-xs" onClick={handleExportCSV}>📄 CSV</button>
         </div>
 
         <div className="stat-grid" style={{ marginBottom: '1.1rem' }}>

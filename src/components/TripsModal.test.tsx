@@ -103,6 +103,39 @@ describe('TripsModal — deleting', () => {
   })
 })
 
+describe('TripsModal — making a trip public', () => {
+  afterEach(() => {
+    useTripStore.setState({ cloudEnabled: false, syncStatus: 'idle' })
+  })
+
+  it('does not call setVisibility when the confirmation is cancelled', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(false)
+    const setVisibility = vi.spyOn(useTripStore.getState(), 'setVisibility')
+    useTripStore.setState(s => ({
+      cloudEnabled: true,
+      current: { ...s.current, cloudSync: true, visibility: 'private' }
+    }))
+    const user = userEvent.setup()
+    render(<TripsModal onClose={() => {}} />)
+    await user.click(screen.getByText(/Private — make public/i))
+    expect(window.confirm).toHaveBeenCalledWith(expect.stringMatching(/anyone with the link/i))
+    expect(setVisibility).not.toHaveBeenCalled()
+  })
+
+  it('calls setVisibility when the confirmation is accepted', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const setVisibility = vi.spyOn(useTripStore.getState(), 'setVisibility').mockResolvedValue(true)
+    useTripStore.setState(s => ({
+      cloudEnabled: true,
+      current: { ...s.current, cloudSync: true, visibility: 'private' }
+    }))
+    const user = userEvent.setup()
+    render(<TripsModal onClose={() => {}} />)
+    await user.click(screen.getByText(/Private — make public/i))
+    expect(setVisibility).toHaveBeenCalledWith('public')
+  })
+})
+
 describe('TripsModal — visibility request in flight', () => {
   afterEach(() => {
     useTripStore.setState({ cloudEnabled: false, syncStatus: 'idle' })
@@ -140,6 +173,42 @@ describe('TripsModal — auto-apply toggle', () => {
     useTripStore.setState({ cloudEnabled: false })
     render(<TripsModal onClose={() => {}} />)
     expect(screen.queryByLabelText("Auto-apply a friend's changes when they sync")).not.toBeInTheDocument()
+  })
+})
+
+describe('TripsModal — pending cloud deletes', () => {
+  afterEach(() => {
+    useTripStore.setState({ cloudEnabled: false, pendingCloudDeletes: [], retryingCloudDeletes: false })
+  })
+
+  it('is not shown when nothing is queued', () => {
+    useTripStore.setState({ cloudEnabled: true, pendingCloudDeletes: [] })
+    render(<TripsModal onClose={() => {}} />)
+    expect(screen.queryByText('Retry now')).not.toBeInTheDocument()
+  })
+
+  it('shows a count and retries on click', async () => {
+    useTripStore.setState({
+      cloudEnabled: true,
+      pendingCloudDeletes: ['trip_a', 'trip_b'],
+      retryPendingCloudDeletes: vi.fn(async () => { useTripStore.setState({ pendingCloudDeletes: [] }) })
+    })
+    const user = userEvent.setup()
+    render(<TripsModal onClose={() => {}} />)
+    expect(screen.getByText(/2 deleted trips' cloud copies could not be removed/)).toBeInTheDocument()
+    await user.click(screen.getByText('Retry now'))
+    expect(useTripStore.getState().retryPendingCloudDeletes).toHaveBeenCalled()
+    expect(screen.queryByText('Retry now')).not.toBeInTheDocument()
+  })
+
+  it('reads the busy state from the store, not local state — it survives a remount', () => {
+    useTripStore.setState({ cloudEnabled: true, pendingCloudDeletes: ['trip_a'], retryingCloudDeletes: true })
+    const { unmount } = render(<TripsModal onClose={() => {}} />)
+    expect(screen.getByText('Retrying…')).toBeDisabled()
+    unmount()
+    // a fresh instance (e.g. reopening the modal) must still show the in-flight request
+    render(<TripsModal onClose={() => {}} />)
+    expect(screen.getByText('Retrying…')).toBeDisabled()
   })
 })
 

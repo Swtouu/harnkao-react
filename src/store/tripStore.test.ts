@@ -48,6 +48,13 @@ describe('addExpense', () => {
     useTripStore.getState().addExpense()
     expect(useTripStore.getState().current.settledTransfers).toEqual(['A→B'])
   })
+
+  it('stores a given receiptPath, and defaults to null when none is given', () => {
+    useTripStore.getState().addExpense({ receiptPath: 'trip1/x.jpg' })
+    expect(useTripStore.getState().current.expenses[0].receiptPath).toBe('trip1/x.jpg')
+    useTripStore.getState().addExpense()
+    expect(useTripStore.getState().current.expenses[1].receiptPath).toBeNull()
+  })
 })
 
 describe('updateExpense', () => {
@@ -78,6 +85,85 @@ describe('duplicateExpense', () => {
     const { expenses } = useTripStore.getState().current
     expect(expenses.map(e => e.desc)).toEqual(['Original', 'Original', 'Second'])
     expect(expenses[1].id).not.toBe(originalId)
+  })
+})
+
+describe('repeatExpense', () => {
+  it('clones the expense onto every day after it, up to and including the end date, inserted right after the original', () => {
+    useTripStore.getState().addExpense({ desc: 'Breakfast', amount: '100', date: '2026-01-01' })
+    useTripStore.getState().addExpense({ desc: 'Second' })
+    const originalId = useTripStore.getState().current.expenses[0].id
+    useTripStore.getState().repeatExpense(originalId, '2026-01-03')
+    const { expenses } = useTripStore.getState().current
+    expect(expenses.map(e => e.desc)).toEqual(['Breakfast', 'Breakfast', 'Breakfast', 'Second'])
+    expect(expenses.map(e => e.date)).toEqual(['2026-01-01', '2026-01-02', '2026-01-03', ''])
+  })
+
+  it('carries over every other field unchanged, only varying the date', () => {
+    useTripStore.getState().addExpense({ amount: '100', date: '2026-01-01', payer: 'A' })
+    const originalId = useTripStore.getState().current.expenses[0].id
+    useTripStore.getState().repeatExpense(originalId, '2026-01-02')
+    const [orig, clone] = useTripStore.getState().current.expenses
+    expect(clone.amount).toBe(orig.amount)
+    expect(clone.payer).toBe(orig.payer)
+    expect(clone.splitWith).toEqual(orig.splitWith)
+    expect(clone.id).not.toBe(orig.id)
+  })
+
+  it('assigns each clone a distinct id', () => {
+    useTripStore.getState().addExpense({ date: '2026-01-01' })
+    const originalId = useTripStore.getState().current.expenses[0].id
+    useTripStore.getState().repeatExpense(originalId, '2026-01-04')
+    const ids = useTripStore.getState().current.expenses.map(e => e.id)
+    expect(new Set(ids).size).toBe(ids.length)
+  })
+
+  it('is a no-op when the end date is on or before the expense date', () => {
+    useTripStore.getState().addExpense({ date: '2026-01-05' })
+    const originalId = useTripStore.getState().current.expenses[0].id
+    useTripStore.getState().repeatExpense(originalId, '2026-01-05')
+    expect(useTripStore.getState().current.expenses).toHaveLength(1)
+    useTripStore.getState().repeatExpense(originalId, '2026-01-01')
+    expect(useTripStore.getState().current.expenses).toHaveLength(1)
+  })
+
+  it('is a no-op when the expense has no date', () => {
+    useTripStore.getState().addExpense({ desc: 'No date' })
+    const originalId = useTripStore.getState().current.expenses[0].id
+    useTripStore.getState().repeatExpense(originalId, '2026-01-10')
+    expect(useTripStore.getState().current.expenses).toHaveLength(1)
+  })
+
+  it('is a no-op for an unknown id', () => {
+    useTripStore.getState().addExpense({ date: '2026-01-01' })
+    useTripStore.getState().repeatExpense(999999, '2026-01-05')
+    expect(useTripStore.getState().current.expenses).toHaveLength(1)
+  })
+
+  it('resets settledTransfers (balance-affecting)', () => {
+    useTripStore.getState().addExpense({ amount: '100', date: '2026-01-01' })
+    useTripStore.getState().toggleSettled('A', 'B')
+    const originalId = useTripStore.getState().current.expenses[0].id
+    useTripStore.getState().repeatExpense(originalId, '2026-01-02')
+    expect(useTripStore.getState().current.settledTransfers).toEqual([])
+  })
+
+  it('never lets a later add collide with a clone id, even one claimed the same millisecond', () => {
+    // worst case: the original add and the repeat call land on the exact same ms,
+    // then a real add just 5ms later — under the old ascending-block bug this collided
+    const dateNow = vi.spyOn(Date, 'now')
+    dateNow.mockReturnValueOnce(1_700_000_000_000)
+    useTripStore.getState().addExpense({ date: '2026-01-01' })
+    const originalId = useTripStore.getState().current.expenses[0].id
+
+    dateNow.mockReturnValueOnce(1_700_000_000_000)
+    useTripStore.getState().repeatExpense(originalId, '2026-01-10') // 9 clones
+
+    dateNow.mockReturnValueOnce(1_700_000_000_005)
+    useTripStore.getState().addExpense({ desc: 'Right after' })
+
+    const ids = useTripStore.getState().current.expenses.map(e => e.id)
+    expect(new Set(ids).size).toBe(ids.length)
   })
 })
 
@@ -571,6 +657,102 @@ describe('cloud sync', () => {
 
       resolveDelete({})
       await failuresPromise
+    })
+  })
+
+  describe('pendingCloudDeletes retry queue', () => {
+    it('queues a trip whose deletion failed, and clears it on a successful retry', async () => {
+      vi.mocked(deleteCloudTrip).mockResolvedValueOnce({ requiresPassword: true })
+      const trip = { ...useTripStore.getState().current, id: 'trip_other', cloudSync: true }
+      localStorage.setItem(`hk_trip_${trip.id}`, JSON.stringify(trip))
+      useTripStore.setState(s => ({ trips: [...s.trips, { id: trip.id, name: '', updatedAt: Date.now() }] }))
+
+      await useTripStore.getState().deleteTrip(trip.id)
+      expect(useTripStore.getState().pendingCloudDeletes).toEqual(['trip_other'])
+
+      vi.mocked(deleteCloudTrip).mockResolvedValueOnce({})
+      await useTripStore.getState().retryPendingCloudDeletes()
+      expect(useTripStore.getState().pendingCloudDeletes).toEqual([])
+      expect(localStorage.getItem('hk_cloud_delete_queue')).toBeNull()
+    })
+
+    it('keeps a still-failing id queued when the retry itself throws', async () => {
+      vi.mocked(deleteCloudTrip).mockResolvedValueOnce({ requiresPassword: true })
+      const trip = { ...useTripStore.getState().current, id: 'trip_other', cloudSync: true }
+      localStorage.setItem(`hk_trip_${trip.id}`, JSON.stringify(trip))
+      useTripStore.setState(s => ({ trips: [...s.trips, { id: trip.id, name: '', updatedAt: Date.now() }] }))
+
+      await useTripStore.getState().deleteTrip(trip.id)
+      vi.mocked(deleteCloudTrip).mockRejectedValueOnce(new Error('offline'))
+      await useTripStore.getState().retryPendingCloudDeletes()
+      expect(useTripStore.getState().pendingCloudDeletes).toEqual(['trip_other'])
+    })
+
+    it('keeps a still-failing id queued after a retry', async () => {
+      vi.mocked(deleteCloudTrip).mockResolvedValue({ requiresPassword: true })
+      const trip = { ...useTripStore.getState().current, id: 'trip_other', cloudSync: true }
+      localStorage.setItem(`hk_trip_${trip.id}`, JSON.stringify(trip))
+      useTripStore.setState(s => ({ trips: [...s.trips, { id: trip.id, name: '', updatedAt: Date.now() }] }))
+
+      await useTripStore.getState().deleteTrip(trip.id)
+      await useTripStore.getState().retryPendingCloudDeletes()
+      expect(useTripStore.getState().pendingCloudDeletes).toEqual(['trip_other'])
+    })
+
+    it('is a no-op with nothing queued', async () => {
+      await useTripStore.getState().retryPendingCloudDeletes()
+      expect(deleteCloudTrip).not.toHaveBeenCalled()
+    })
+
+    it('keeps an id queued by a failure that lands while a retry is still in flight', async () => {
+      const tripA = { ...useTripStore.getState().current, id: 'trip_a', cloudSync: true }
+      localStorage.setItem(`hk_trip_${tripA.id}`, JSON.stringify(tripA))
+      useTripStore.setState(s => ({ trips: [...s.trips, { id: tripA.id, name: '', updatedAt: Date.now() }] }))
+      vi.mocked(deleteCloudTrip).mockResolvedValueOnce({ requiresPassword: true })
+      await useTripStore.getState().deleteTrip(tripA.id)
+      expect(useTripStore.getState().pendingCloudDeletes).toEqual(['trip_a'])
+
+      // trip_a's retry attempt hangs...
+      let resolveRetryDelete!: (v: { requiresPassword?: false }) => void
+      vi.mocked(deleteCloudTrip).mockReturnValueOnce(new Promise(r => { resolveRetryDelete = r }))
+      const retryPromise = useTripStore.getState().retryPendingCloudDeletes()
+
+      // ...while it's in flight, trip_b's own delete fails and queues independently
+      const tripB = { ...useTripStore.getState().current, id: 'trip_b', cloudSync: true }
+      localStorage.setItem(`hk_trip_${tripB.id}`, JSON.stringify(tripB))
+      useTripStore.setState(s => ({ trips: [...s.trips, { id: tripB.id, name: '', updatedAt: Date.now() }] }))
+      vi.mocked(deleteCloudTrip).mockResolvedValueOnce({ requiresPassword: true })
+      await useTripStore.getState().deleteTrip(tripB.id)
+      expect([...useTripStore.getState().pendingCloudDeletes].sort()).toEqual(['trip_a', 'trip_b'])
+
+      resolveRetryDelete({})
+      await retryPromise
+
+      // trip_a's retry succeeded; trip_b, queued mid-flight, must not be clobbered by it
+      expect(useTripStore.getState().pendingCloudDeletes).toEqual(['trip_b'])
+      expect(JSON.parse(localStorage.getItem('hk_cloud_delete_queue') as string)).toEqual(['trip_b'])
+    })
+
+    it('sets retryingCloudDeletes while in flight and guards against a concurrent call', async () => {
+      const trip = { ...useTripStore.getState().current, id: 'trip_other', cloudSync: true }
+      localStorage.setItem(`hk_trip_${trip.id}`, JSON.stringify(trip))
+      useTripStore.setState(s => ({ trips: [...s.trips, { id: trip.id, name: '', updatedAt: Date.now() }] }))
+      vi.mocked(deleteCloudTrip).mockResolvedValueOnce({ requiresPassword: true })
+      await useTripStore.getState().deleteTrip(trip.id)
+
+      let resolveRetryDelete!: (v: { requiresPassword?: false }) => void
+      vi.mocked(deleteCloudTrip).mockReturnValueOnce(new Promise(r => { resolveRetryDelete = r }))
+      const first = useTripStore.getState().retryPendingCloudDeletes()
+      expect(useTripStore.getState().retryingCloudDeletes).toBe(true)
+
+      const second = useTripStore.getState().retryPendingCloudDeletes() // concurrent — must be a no-op
+      resolveRetryDelete({})
+      await Promise.all([first, second])
+
+      // one call from deleteTrip's own failure, one from the single retry attempt — not two
+      expect(deleteCloudTrip).toHaveBeenCalledTimes(2)
+      expect(useTripStore.getState().retryingCloudDeletes).toBe(false)
+      expect(useTripStore.getState().pendingCloudDeletes).toEqual([])
     })
   })
 })

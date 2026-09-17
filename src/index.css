@@ -156,6 +156,15 @@ body {
 }
 .trip-date-sep { color: rgba(255,255,255,0.45); font-size: 0.75rem; flex-shrink: 0; }
 
+.visibility-pill {
+  background: rgba(255,255,255,0.15);
+  border: 1px solid rgba(255,255,255,0.25);
+  border-radius: 100px;
+  padding: 0.32rem 0.7rem;
+  font-size: 0.75rem; font-weight: 500; color: #fff;
+  white-space: nowrap;
+}
+
 .currency-pill {
   background: rgba(255,255,255,0.15);
   border: 1px solid rgba(255,255,255,0.25);
@@ -553,6 +562,8 @@ input[type=text]:focus, input[type=number]:focus, input[type=date]:focus, select
 .field-payer { flex: 1; min-width: 0; }
 .amount-cur-wrap { display: flex; gap: 0.3rem; align-items: center; }
 
+.repeat-row { display: flex; align-items: center; gap: 0.5rem; padding: 0 0 0.9rem; flex-wrap: wrap; }
+
 /* Split section */
 .split-section { margin-top: 0.55rem; }
 .split-mode-row {
@@ -891,6 +902,8 @@ input[type=text]:focus, input[type=number]:focus, input[type=date]:focus, select
   .stat-grid { grid-template-columns: 1fr 1fr; }
   .stat-grid .stat-card:first-child { grid-column: 1 / -1; }
   .logo-text p { display: none; }
+  .header-top { flex-wrap: wrap; row-gap: 0.5rem; }
+  .header-actions { flex-basis: 100%; justify-content: flex-end; }
   .header-trip-meta { gap: 0.4rem; }
   .trip-dates-row { width: 100%; }
   .trip-date-input { flex: 1; }
