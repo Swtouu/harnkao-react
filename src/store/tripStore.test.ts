@@ -796,3 +796,41 @@ describe('cloud sync', () => {
     })
   })
 })
+
+describe('restoreExpense', () => {
+  function seed() {
+    const s = useTripStore.getState()
+    s.addExpense({ desc: 'one' })
+    s.addExpense({ desc: 'two' })
+    s.addExpense({ desc: 'three' })
+    return useTripStore.getState().current.expenses
+  }
+
+  it('puts a removed expense back at its original index', () => {
+    const [, two] = seed()
+    useTripStore.getState().removeExpense(two.id)
+    useTripStore.getState().restoreExpense(two, 1)
+    expect(useTripStore.getState().current.expenses.map(e => e.desc)).toEqual(['one', 'two', 'three'])
+  })
+
+  it('clamps an index past the end to the end', () => {
+    const [one] = seed()
+    useTripStore.getState().removeExpense(one.id)
+    useTripStore.getState().restoreExpense(one, 99)
+    expect(useTripStore.getState().current.expenses.map(e => e.desc)).toEqual(['two', 'three', 'one'])
+  })
+
+  it('ignores an expense whose id is already present', () => {
+    const [one] = seed()
+    useTripStore.getState().restoreExpense(one, 0)
+    expect(useTripStore.getState().current.expenses).toHaveLength(3)
+  })
+
+  it('resets settledTransfers, like every other balance-affecting change', () => {
+    const [one] = seed()
+    useTripStore.getState().removeExpense(one.id)
+    useTripStore.setState(s => ({ current: { ...s.current, settledTransfers: ['A→B'] } }))
+    useTripStore.getState().restoreExpense(one, 0)
+    expect(useTripStore.getState().current.settledTransfers).toEqual([])
+  })
+})

@@ -227,3 +227,70 @@ describe('ExpenseCard — footer amount summary', () => {
     expect(screen.getByText(/under/)).toBeInTheDocument()
   })
 })
+
+describe('ExpenseCard — delete with undo', () => {
+  beforeEach(() => {
+    useToastStore.setState({ message: '', visible: false, action: null })
+  })
+
+  it('offers an Undo action after deleting', async () => {
+    const user = userEvent.setup()
+    renderCard()
+    await user.click(screen.getByLabelText('Delete expense'))
+    const { message, action } = useToastStore.getState()
+    expect(message).toBe('Expense deleted')
+    expect(action?.label).toBe('Undo')
+  })
+
+  it('Undo puts the expense back at its original position', async () => {
+    const user = userEvent.setup()
+    // two addExpense()s in the same millisecond would collide on id — force distinct ones
+    let t = Date.now()
+    const dateSpy = vi.spyOn(Date, 'now').mockImplementation(() => ++t)
+    useTripStore.getState().addExpense({ desc: 'second' })
+    useTripStore.getState().updateExpense(currentExpense().id, 'desc', 'first')
+    dateSpy.mockRestore()
+    renderCard()
+    await user.click(screen.getByLabelText('Delete expense'))
+    expect(useTripStore.getState().current.expenses.map(x => x.desc)).toEqual(['second'])
+    useToastStore.getState().action!.onClick()
+    expect(useTripStore.getState().current.expenses.map(x => x.desc)).toEqual(['first', 'second'])
+  })
+})
+
+describe('ExpenseCard — collapsing', () => {
+  it('shows no collapse button unless a toggle handler is passed', () => {
+    renderCard()
+    expect(screen.queryByLabelText('Collapse expense')).not.toBeInTheDocument()
+  })
+
+  it('an expanded card with a handler offers "Collapse expense"', async () => {
+    const user = userEvent.setup()
+    const onToggle = vi.fn()
+    render(<ExpenseCard expense={currentExpense()} index={1} onToggleCollapsed={onToggle} />)
+    await user.click(screen.getByLabelText('Collapse expense'))
+    expect(onToggle).toHaveBeenCalledTimes(1)
+  })
+
+  it('a collapsed card shows a one-line summary instead of the fields', () => {
+    const id = currentExpense().id
+    useTripStore.getState().updateExpense(id, 'desc', 'Dinner')
+    useTripStore.getState().updateExpense(id, 'amount', '300')
+    useTripStore.getState().updateExpense(id, 'category', 'Food')
+    render(<ExpenseCard expense={currentExpense()} index={1} collapsed onToggleCollapsed={() => {}} />)
+    const summary = screen.getByRole('button', { name: /Expand expense 1/ })
+    expect(summary).toHaveTextContent('Dinner')
+    expect(summary).toHaveTextContent('฿300')
+    expect(summary).toHaveTextContent('Ann')
+    expect(summary).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByPlaceholderText('What was it?')).not.toBeInTheDocument()
+  })
+
+  it('clicking the collapsed summary asks to expand', async () => {
+    const user = userEvent.setup()
+    const onToggle = vi.fn()
+    render(<ExpenseCard expense={currentExpense()} index={1} collapsed onToggleCollapsed={onToggle} />)
+    await user.click(screen.getByRole('button', { name: /Expand expense 1/ }))
+    expect(onToggle).toHaveBeenCalledTimes(1)
+  })
+})

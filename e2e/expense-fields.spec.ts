@@ -38,12 +38,12 @@ test('repeating an expense clones it onto each following day up to the chosen en
 
   // give the expense a known date via the field's own DatePicker
   await page.locator('.field-date').click()
-  await page.getByRole('button', { name: '10' }).click()
+  await page.locator('.datepicker-popover').getByRole('button', { name: '10', exact: true }).click()
 
   await page.getByRole('button', { name: 'Repeat expense' }).click()
   const repeatRow = page.locator('.repeat-row')
   await repeatRow.locator('.field-date').click() // opens pre-filled to the day after
-  await page.getByRole('button', { name: '13' }).click()
+  await page.locator('.datepicker-popover').getByRole('button', { name: '13', exact: true }).click()
   await repeatRow.getByRole('button', { name: 'Repeat' }).click()
 
   const cards = page.locator('.expense-card')

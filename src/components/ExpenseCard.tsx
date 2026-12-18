@@ -11,6 +11,8 @@ import type { Expense } from '../models'
 interface Props {
   expense: Expense
   index: number
+  collapsed?: boolean
+  onToggleCollapsed?: () => void
 }
 
 function ExpenseFooter({ e, people }: { e: Expense; people: string[] }) {
@@ -80,7 +82,7 @@ function ExpenseFooter({ e, people }: { e: Expense; people: string[] }) {
   )
 }
 
-export default function ExpenseCard({ expense: e, index }: Props) {
+export default function ExpenseCard({ expense: e, index, collapsed, onToggleCollapsed }: Props) {
   const current             = useTripStore(s => s.current)
   const showToast           = useToastStore(s => s.show)
   const updateExpense       = useTripStore(s => s.updateExpense)
@@ -89,6 +91,7 @@ export default function ExpenseCard({ expense: e, index }: Props) {
   const tripMax = current.tripDateEnd   || undefined
   const dateOutOfRange = !!(e.date && ((tripMin && e.date < tripMin) || (tripMax && e.date > tripMax)))
   const removeExpense       = useTripStore(s => s.removeExpense)
+  const restoreExpense      = useTripStore(s => s.restoreExpense)
   const duplicateExpense    = useTripStore(s => s.duplicateExpense)
   const repeatExpense       = useTripStore(s => s.repeatExpense)
   const toggleSplit         = useTripStore(s => s.toggleSplit)
@@ -96,6 +99,12 @@ export default function ExpenseCard({ expense: e, index }: Props) {
   const updateCustomAmount  = useTripStore(s => s.updateCustomAmount)
   const [repeatOpen, setRepeatOpen] = useState(false)
   const [repeatUntil, setRepeatUntil] = useState('')
+
+  function handleDelete() {
+    const idx = current.expenses.findIndex(x => x.id === e.id)
+    removeExpense(e.id)
+    showToast('Expense deleted', { label: 'Undo', onClick: () => restoreExpense(e, idx) })
+  }
 
   function handleRepeat() {
     if (!repeatUntil) return
@@ -120,8 +129,43 @@ export default function ExpenseCard({ expense: e, index }: Props) {
     setRepeatOpen(o => !o)
   }
 
+  if (collapsed) {
+    const sym = SYM[e.currency] ?? e.currency
+    return (
+      <button
+        type="button"
+        className="expense-card-collapsed"
+        aria-expanded="false"
+        aria-label={`Expand expense ${index}`}
+        onClick={onToggleCollapsed}
+      >
+        <span className="expense-index">{index}</span>
+        {e.category && <span aria-hidden="true">{CAT_EMOJI[e.category]}</span>}
+        <span className="expense-collapsed-desc">{e.desc || '(no description)'}</span>
+        <span className="expense-collapsed-meta">
+          {e.date && <span>{e.date}</span>}
+          {e.payer && <span>{e.payer}</span>}
+        </span>
+        <span className="expense-collapsed-amount">{e.amount ? `${sym}${e.amount}` : '—'}</span>
+      </button>
+    )
+  }
+
   return (
     <div className="expense-card">
+      {onToggleCollapsed && (
+        <button
+          type="button"
+          className="expense-collapse-btn"
+          onClick={onToggleCollapsed}
+          title="Collapse expense"
+          aria-label="Collapse expense"
+        >
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <polyline points="18 15 12 9 6 15" />
+          </svg>
+        </button>
+      )}
       <div className="expense-header">
         <span className="expense-index">{index}</span>
 
@@ -220,7 +264,7 @@ export default function ExpenseCard({ expense: e, index }: Props) {
         >🔁</button>
         <button
           className="btn btn-danger btn-icon"
-          onClick={() => removeExpense(e.id)}
+          onClick={handleDelete}
           title="Delete expense"
           aria-label="Delete expense"
         >✕</button>
@@ -268,7 +312,7 @@ export default function ExpenseCard({ expense: e, index }: Props) {
                 <span className={`avatar ${AVATAR_CLASSES[i % AVATAR_CLASSES.length]}`} style={{ width: 16, height: 16, fontSize: '0.55rem' }}>
                   {p.trim().slice(0, 2).toUpperCase()}
                 </span>
-                {p}
+                {p.trim().toUpperCase() !== p.trim().slice(0, 2).toUpperCase() && p}
               </button>
             ))}
           </div>

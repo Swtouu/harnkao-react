@@ -224,3 +224,78 @@ describe('TripScreen — receipt scanning', () => {
     await waitFor(() => expect(screen.getByText('📷 Scan receipt')).toBeInTheDocument())
   })
 })
+
+describe('TripScreen — collapse and list', () => {
+  beforeEach(() => {
+    let t = 0
+    vi.spyOn(Date, 'now').mockImplementation(() => ++t)
+    Element.prototype.scrollIntoView = vi.fn()
+    const s = useTripStore.getState()
+    s.addExpense({ desc: 'Dinner', amount: '300' })
+    s.addExpense({ desc: 'Taxi', amount: '100' })
+  })
+
+  it('shows no collapse toolbar with fewer than two expenses', () => {
+    useTripStore.getState().createTrip()
+    useTripStore.getState().addExpense({ desc: 'Solo' })
+    render(<TripScreen />)
+    expect(screen.queryByRole('button', { name: 'Collapse all' })).not.toBeInTheDocument()
+  })
+
+  it('"Collapse all" folds every card, "Expand all" opens them again', async () => {
+    const user = userEvent.setup()
+    render(<TripScreen />)
+    expect(screen.getAllByPlaceholderText('What was it?')).toHaveLength(2)
+    await user.click(screen.getByRole('button', { name: 'Collapse all' }))
+    expect(screen.queryAllByPlaceholderText('What was it?')).toHaveLength(0)
+    await user.click(screen.getByRole('button', { name: 'Expand all' }))
+    expect(screen.getAllByPlaceholderText('What was it?')).toHaveLength(2)
+  })
+
+  it('a single card can be collapsed and re-expanded on its own', async () => {
+    const user = userEvent.setup()
+    render(<TripScreen />)
+    await user.click(screen.getAllByLabelText('Collapse expense')[0])
+    expect(screen.getAllByPlaceholderText('What was it?')).toHaveLength(1)
+    await user.click(screen.getByRole('button', { name: /Expand expense 1/ }))
+    expect(screen.getAllByPlaceholderText('What was it?')).toHaveLength(2)
+  })
+
+  it('clicking a list row expands that card and scrolls to it', async () => {
+    const user = userEvent.setup()
+    render(<TripScreen />)
+    await user.click(screen.getByRole('button', { name: 'Collapse all' }))
+    await user.click(within(document.querySelector('.expenses-sidebar') as HTMLElement).getByRole('button', { name: /Taxi/ }))
+    expect(screen.getAllByPlaceholderText('What was it?')).toHaveLength(1)
+    await waitFor(() => expect(Element.prototype.scrollIntoView).toHaveBeenCalled())
+  })
+
+  it('the "List" button opens the list as a dialog and Close dismisses it', async () => {
+    const user = userEvent.setup()
+    render(<TripScreen />)
+    expect(screen.queryByRole('dialog', { name: 'Expense list' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /List/ }))
+    const dialog = screen.getByRole('dialog', { name: 'Expense list' })
+    expect(within(dialog).getByRole('button', { name: /Dinner/ })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Close list' }))
+    expect(screen.queryByRole('dialog', { name: 'Expense list' })).not.toBeInTheDocument()
+  })
+
+  it('picking a row in the dialog closes it and jumps to the card', async () => {
+    const user = userEvent.setup()
+    render(<TripScreen />)
+    await user.click(screen.getByRole('button', { name: /List/ }))
+    await user.click(within(screen.getByRole('dialog', { name: 'Expense list' })).getByRole('button', { name: /Taxi/ }))
+    expect(screen.queryByRole('dialog', { name: 'Expense list' })).not.toBeInTheDocument()
+    await waitFor(() => expect(Element.prototype.scrollIntoView).toHaveBeenCalled())
+  })
+
+  it('deleting a card shows an Undo toast that brings it back', async () => {
+    const user = userEvent.setup()
+    render(<TripScreen />)
+    await user.click(screen.getAllByLabelText('Delete expense')[0])
+    expect(useTripStore.getState().current.expenses).toHaveLength(1)
+    useToastStore.getState().action!.onClick()
+    expect(useTripStore.getState().current.expenses.map(e => e.desc)).toEqual(['Dinner', 'Taxi'])
+  })
+})

@@ -57,6 +57,7 @@ interface TripStore {
   duplicateExpense: (id: number) => void
   repeatExpense: (id: number, untilDate: string) => void
   removeExpense: (id: number) => void
+  restoreExpense: (expense: Expense, index: number) => void
   updateExpense: <K extends keyof Expense>(id: number, field: K, value: Expense[K]) => void
   toggleSplit: (id: number, person: string) => void
   setSplitMode: (id: number, mode: Expense['splitMode']) => void
@@ -288,6 +289,15 @@ export const useTripStore = create<TripStore>()(
             settledTransfers: []
           }
         }))
+      },
+
+      restoreExpense(expense, index) {
+        set(s => {
+          if (s.current.expenses.some(e => e.id === expense.id)) return s
+          const next = [...s.current.expenses]
+          next.splice(Math.min(index, next.length), 0, expense)
+          return { current: { ...s.current, expenses: next, settledTransfers: [] } }
+        })
       },
 
       updateExpense(id, field, value) {
