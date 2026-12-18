@@ -53,7 +53,7 @@ interface TripStore {
   removePerson: (name: string) => void
   setPromptPay: (name: string, id: string) => void
 
-  addExpense: (fields?: Partial<Pick<Expense, 'amount' | 'date' | 'desc' | 'payer' | 'receiptPath'>>) => void
+  addExpense: (fields?: Partial<Pick<Expense, 'amount' | 'date' | 'desc' | 'payer' | 'category' | 'receiptPath'>>) => void
   duplicateExpense: (id: number) => void
   repeatExpense: (id: number, untilDate: string) => void
   removeExpense: (id: number) => void
@@ -220,15 +220,19 @@ export const useTripStore = create<TripStore>()(
 
       addExpense(fields) {
         const { current } = get()
+        // skip any id already in use so a multi-row receipt confirm in the same ms can't collide
+        const used = new Set(current.expenses.map(e => e.id))
+        let id = Date.now()
+        while (used.has(id)) id -= 1
         const exp: Expense = {
-          id: Date.now(),
+          id,
           desc: fields?.desc ?? '', notes: '', date: fields?.date ?? '', amount: fields?.amount ?? '',
           currency: 'THB', currencyRate: 1,
           payer: fields?.payer ?? current.people[0] ?? '',
           splitMode: 'equal',
           splitWith: [...current.people],
           customAmounts: {},
-          category: '',
+          category: fields?.category ?? '',
           receiptPath: fields?.receiptPath ?? null
         }
         set(s => ({

@@ -1,5 +1,7 @@
 // Cloud OCR (opentyphoon.ai via /api/ocr) is the primary path; Tesseract.js is the
 // in-browser fallback when the cloud is unavailable.
+import type { Category } from '../models'
+
 type TesseractRecognizeFn = (image: File, langs: string) => Promise<{ data: { text: string } }>
 type WinWithTesseract = Window & { Tesseract?: { recognize: TesseractRecognizeFn } }
 
@@ -226,6 +228,107 @@ export interface ReceiptScanResult {
   payer: string | null
 }
 
+export interface ReceiptLineItem {
+  desc: string
+  amount: string
+}
+
+export interface ReceiptLineDraft {
+  key: string
+  desc: string
+  amount: string
+  category: Category
+  include: boolean
+}
+
+export interface ReceiptLinesScanResult {
+  date: string | null
+  payer: string | null
+  merchant: string | null
+  lines: ReceiptLineDraft[]
+}
+
+// Skip totals, tax, change, and other non-item rows when mining line items.
+const SKIP_LINE_ITEM =
+  /\b(grand\s*total|sub\s*total|subtotal|total\s*due|amount\s*due|net\s*total|total\s*amount|balance\s*due|amount|total|tax|vat|gst|change|cash|card|credit|debit|fee|service\s*charge)\b|รวม|ยอดรวม|ยอดสุทธิ|ยอดชำระ|จำนวนเงิน|จำนวน|ยอดโอน|ยอดเงิน|ภาษี|เงินสด|เงินทอน|รับเงิน|ชำระ|ส่วนลด|ค่าบริการ/i
+
+const AMOUNT_AT_END =
+  /^(.+?)\s+(\d{1,3}(?:,\d{3})*(?:\.\d{2})|\d+\.\d{2}|\d{1,3}(?:,\d{3})+)\s*(?:THB|฿|บาท)?$/i
+const AMOUNT_AT_START =
+  /^(\d{1,3}(?:,\d{3})*(?:\.\d{2})|\d+\.\d{2})\s*(?:THB|฿|บาท)?\s+(.+)$/i
+
+function formatAmount(raw: string): string | null {
+  const n = parseFloat(raw.replace(/,/g, ''))
+  if (!(n > 0) || String(Math.trunc(n)).length > MAX_AMOUNT_DIGITS) return null
+  return n.toFixed(2)
+}
+
+/** Guess a trip category from item wording; defaults to Other. */
+export function guessCategory(desc: string): Category {
+  const d = desc.toLowerCase()
+  if (/cafe|coffee|กาแฟ|ลาเต้|latte|cappuccino|espresso|starbucks|ชา(?:เขียว|เย็น)?/.test(d)) return 'Cafe'
+  if (/dessert|cake|ไอศกรีม|ไอศครีม|ขนม|ของหวาน|donut|คุกกี้/.test(d)) return 'Dessert'
+  if (/beer|wine|cocktail|เหล้า|เบียร์|โซจู|whisky|whiskey/.test(d)) return 'Drinks'
+  if (/hotel|โรงแรม|ที่พัก|resort/.test(d)) return 'Hotel'
+  if (/taxi|grab|bolt|uber|bts|mrt|รถ|น้ำมัน|parking|จอด/.test(d)) return 'Transport'
+  if (/flight|airline|ตั๋วเครื่องบิน|สนามบิน/.test(d)) return 'Flight'
+  if (/7-?11|grocery|supermarket|แม็คโคร|lotus|big\s*c|top\s*s|ซีพี/.test(d)) return 'Groceries'
+  if (/pharmacy|ยา|คลินิก|โรงพยาบาล|hospital/.test(d)) return 'Health'
+  if (/gift|ของขวัญ/.test(d)) return 'Gift'
+  if (/movie|cinema|concert|ticket|สวนสนุก|activity/.test(d)) return 'Entertainment'
+  if (/shop|mall|เสื้อผ้า|shirt|bag/.test(d)) return 'Shopping'
+  if (/food|ข้าว|ผัด|ต้ม|แกง|ก๋วยเตี๋ยว|noodles|ramen|burger|pizza|meal|lunch|dinner|breakfast|ร้านอาหาร/.test(d)) return 'Food'
+  return 'Other'
+}
+
+/**
+ * Pull merchandise-style line items (description + amount) out of OCR text.
+ * Skips totals/tax/change. Pure — unit-tested without OCR.
+ */
+export function parseLineItems(text: string): ReceiptLineItem[] {
+  const lines = text.split('\n').map(l => l.trim()).filter(Boolean)
+  const items: ReceiptLineItem[] = []
+  const seen = new Set<string>()
+
+  for (const line of lines) {
+    let desc = ''
+    let amountRaw = ''
+    let m = line.match(AMOUNT_AT_END)
+    if (m) {
+      desc = m[1].replace(/^[-*•·.\s]+/, '').trim()
+      amountRaw = m[2]
+    } else {
+      m = line.match(AMOUNT_AT_START)
+      if (!m) continue
+      amountRaw = m[1]
+      desc = m[2].replace(/^[-*•·.\s]+/, '').trim()
+    }
+
+    if (desc.length < 2 || /^\d+$/.test(desc)) continue
+    // totals / tax / change labels — not merchandise rows
+    if (SKIP_LINE_ITEM.test(desc)) continue
+    const amount = formatAmount(amountRaw)
+    if (!amount) continue
+
+    const key = `${desc.toLowerCase()}|${amount}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    items.push({ desc, amount })
+  }
+
+  return items
+}
+
+function toDrafts(items: ReceiptLineItem[]): ReceiptLineDraft[] {
+  return items.map((it, i) => ({
+    key: `line-${i}-${it.desc.slice(0, 12)}`,
+    desc: it.desc,
+    amount: it.amount,
+    category: guessCategory(it.desc),
+    include: true
+  }))
+}
+
 // Cloud OCR via the /api/ocr edge proxy (opentyphoon.ai). Returns extracted text,
 // or null on any failure so the caller falls back to in-browser Tesseract.
 async function cloudOcr(file: File): Promise<string | null> {
@@ -244,17 +347,42 @@ async function cloudOcr(file: File): Promise<string | null> {
   }
 }
 
-export async function scanReceipt(file: File, people: string[] = []): Promise<ReceiptScanResult> {
+async function ocrText(file: File): Promise<string> {
   let text = await cloudOcr(file)
   if (text === null) {
     const tesseract = await loadTesseract()
     const { data: { text: local } } = await tesseract.recognize(file, 'eng+tha')
     text = local
   }
+  return text
+}
+
+export async function scanReceipt(file: File, people: string[] = []): Promise<ReceiptScanResult> {
+  const text = await ocrText(file)
   return {
     amount: parseAmount(text),
     date: parseDate(text),
     merchant: parseDesc(text),
     payer: parsePayerName(text, people)
   }
+}
+
+/**
+ * OCR a receipt into editable line-item drafts for the review checklist.
+ * Reuses the same cloud→Tesseract text path as scanReceipt; no second OCR vendor.
+ */
+export async function scanReceiptLines(file: File, people: string[] = []): Promise<ReceiptLinesScanResult> {
+  const text = await ocrText(file)
+  const date = parseDate(text)
+  const payer = parsePayerName(text, people)
+  const merchant = parseDesc(text)
+  let lines = toDrafts(parseLineItems(text))
+  // merchandise receipts with no parseable rows — fall back to one candidate from the total/merchant heuristics
+  if (lines.length === 0) {
+    const amount = parseAmount(text)
+    if (amount || merchant) {
+      lines = toDrafts([{ desc: merchant ?? '', amount: amount ?? '' }])
+    }
+  }
+  return { date, payer, merchant, lines }
 }

@@ -5,8 +5,15 @@ import ExpenseCard from '../components/ExpenseCard'
 import ExpenseList from '../components/ExpenseList'
 import PersonList from '../components/PersonList'
 import ReceiptGalleryModal from '../components/ReceiptGalleryModal'
-import { scanReceipt } from '../services/receiptService'
+import ReceiptReviewModal from '../components/ReceiptReviewModal'
+import { scanReceiptLines, type ReceiptLineDraft, type ReceiptLinesScanResult } from '../services/receiptService'
 import { uploadReceipt } from '../services/cloudSyncService'
+
+interface PendingReceiptReview {
+  scan: ReceiptLinesScanResult
+  receiptPath: string | null
+  receiptNote: string
+}
 
 export default function TripScreen() {
   const current        = useTripStore(s => s.current)
@@ -19,6 +26,7 @@ export default function TripScreen() {
   const [listOpen, setListOpen] = useState(false)
   const [selectedExpenseId, setSelectedExpenseId] = useState<number | null>(null)
   const [collapsedIds, setCollapsedIds] = useState<Set<number>>(() => new Set())
+  const [receiptReview, setReceiptReview] = useState<PendingReceiptReview | null>(null)
   const receiptCount = current.expenses.filter(e => e.receiptPath).length
   const allCollapsed = current.expenses.length > 0 && current.expenses.every(e => collapsedIds.has(e.id))
 
@@ -29,30 +37,51 @@ export default function TripScreen() {
 
     setScanning(true)
     showToast('Scanning receipt…')
-    // best-effort: a failed upload shouldn't block adding the expense from OCR
+    // best-effort: a failed upload shouldn't block reviewing OCR lines
     const receiptPath = current.cloudSync
       ? await uploadReceipt(current.id, file).then(r => 'path' in r ? r.path : null, () => null)
       : null
-    // an attempted (cloudSync on) upload that came back with no path failed silently otherwise
     const receiptNote = current.cloudSync && !receiptPath ? ' (receipt photo could not be saved)' : ''
     try {
-      const { amount, date, merchant, payer } = await scanReceipt(file, current.people)
-      addExpense({ amount: amount ?? undefined, date: date ?? undefined, desc: merchant ?? undefined, payer: payer ?? undefined, receiptPath })
-      const found = [merchant, amount, date, payer].filter(Boolean)
-      showToast((found.length ? `Detected ${found.join(' · ')} — check it and adjust if needed` : 'Could not detect receipt details — expense added, fill it in') + receiptNote)
-
-      const { tripDateStart, tripDateEnd } = current
-      const before = tripDateStart && date && date < tripDateStart
-      const after  = tripDateEnd && date && date > tripDateEnd
-      if (date && (before || after) && confirm(`This receipt's date (${date}) is outside the trip's dates. Update the trip's dates to include it?`)) {
-        if (before) updateTripMeta('tripDateStart', date)
-        if (after)  updateTripMeta('tripDateEnd', date)
+      const scan = await scanReceiptLines(file, current.people)
+      if (scan.lines.length === 0) {
+        addExpense({ receiptPath })
+        showToast('Could not detect receipt details — expense added, fill it in' + receiptNote)
+      } else {
+        setReceiptReview({ scan, receiptPath, receiptNote })
+        showToast(`Found ${scan.lines.length} line${scan.lines.length === 1 ? '' : 's'} — review before adding` + receiptNote)
       }
     } catch {
       addExpense({ receiptPath })
       showToast('Could not scan receipt — expense added, fill it in' + receiptNote)
     } finally {
       setScanning(false)
+    }
+  }
+
+  function confirmReceiptLines(included: ReceiptLineDraft[]) {
+    if (!receiptReview) return
+    const { scan, receiptPath, receiptNote } = receiptReview
+    setReceiptReview(null)
+    const { date, payer } = scan
+    for (const row of included) {
+      addExpense({
+        desc: row.desc || undefined,
+        amount: row.amount || undefined,
+        date: date ?? undefined,
+        payer: payer ?? undefined,
+        category: row.category || undefined,
+        receiptPath
+      })
+    }
+    showToast(`Added ${included.length} expense${included.length === 1 ? '' : 's'} from receipt` + receiptNote)
+
+    const { tripDateStart, tripDateEnd } = current
+    const before = tripDateStart && date && date < tripDateStart
+    const after  = tripDateEnd && date && date > tripDateEnd
+    if (date && (before || after) && confirm(`This receipt's date (${date}) is outside the trip's dates. Update the trip's dates to include it?`)) {
+      if (before) updateTripMeta('tripDateStart', date)
+      if (after)  updateTripMeta('tripDateEnd', date)
     }
   }
 
@@ -154,6 +183,16 @@ export default function TripScreen() {
         </div>
 
         {galleryOpen && <ReceiptGalleryModal onClose={() => setGalleryOpen(false)} />}
+
+        {receiptReview && (
+          <ReceiptReviewModal
+            lines={receiptReview.scan.lines}
+            date={receiptReview.scan.date}
+            payer={receiptReview.scan.payer}
+            onCancel={() => setReceiptReview(null)}
+            onConfirm={confirmReceiptLines}
+          />
+        )}
 
         {listOpen && (
           <div className="modal-backdrop" onClick={() => setListOpen(false)}>

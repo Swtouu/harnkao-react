@@ -6,19 +6,30 @@ import TripScreen from './TripScreen'
 import { useTripStore } from '../store/tripStore'
 import { useToastStore } from '../store/toastStore'
 
-vi.mock('../services/receiptService', () => ({ scanReceipt: vi.fn() }))
-import { scanReceipt } from '../services/receiptService'
+vi.mock('../services/receiptService', () => ({ scanReceiptLines: vi.fn() }))
+import { scanReceiptLines } from '../services/receiptService'
+import type { ReceiptLinesScanResult } from '../services/receiptService'
 vi.mock('../services/cloudSyncService', async importOriginal => ({
   ...(await importOriginal<typeof import('../services/cloudSyncService')>()),
   uploadReceipt: vi.fn()
 }))
 import { uploadReceipt } from '../services/cloudSyncService'
 
+function linesScan(over: Partial<ReceiptLinesScanResult> = {}): ReceiptLinesScanResult {
+  return {
+    date: null,
+    payer: null,
+    merchant: null,
+    lines: [{ key: '1', desc: 'Item', amount: '10.00', category: 'Other', include: true }],
+    ...over
+  }
+}
+
 beforeEach(() => {
   localStorage.clear()
   useTripStore.getState().createTrip()
   useToastStore.setState({ message: '', visible: false })
-  vi.mocked(scanReceipt).mockReset()
+  vi.mocked(scanReceiptLines).mockReset()
   vi.mocked(uploadReceipt).mockReset()
 })
 
@@ -62,35 +73,60 @@ describe('TripScreen — receipt scanning', () => {
     return document.querySelector('input[type="file"]') as HTMLInputElement
   }
 
-  it('adds an expense pre-filled with the scanned fields and shows a summary toast', async () => {
-    vi.mocked(scanReceipt).mockResolvedValue({ amount: '245.00', date: '2026-01-12', merchant: 'Starbucks', payer: null })
-    const user = userEvent.setup()
-    render(<TripScreen />)
-    const file = new File(['x'], 'receipt.jpg', { type: 'image/jpeg' })
-    await user.upload(fileInput(), file)
+  async function uploadAndConfirm(user: ReturnType<typeof userEvent.setup>, label = /Add \d+ expense/) {
+    await user.upload(fileInput(), new File(['x'], 'receipt.jpg', { type: 'image/jpeg' }))
+    await waitFor(() => expect(screen.getByRole('dialog', { name: 'Review receipt lines' })).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: label }))
+  }
 
-    await waitFor(() => expect(useTripStore.getState().current.expenses).toHaveLength(1))
-    const [exp] = useTripStore.getState().current.expenses
-    expect(exp.amount).toBe('245.00')
-    expect(exp.date).toBe('2026-01-12')
-    expect(exp.desc).toBe('Starbucks')
-    expect(useToastStore.getState().message).toMatch(/^Detected Starbucks/)
-  })
-
-  it('applies a matched payer from the scan and passes the trip roster to scanReceipt', async () => {
-    useTripStore.getState().addPerson('Alex')
-    vi.mocked(scanReceipt).mockResolvedValue({ amount: '85.00', date: '2026-09-16', merchant: '597071', payer: 'Alex' })
+  it('opens a review checklist and only adds included rows on confirm', async () => {
+    vi.mocked(scanReceiptLines).mockResolvedValue(linesScan({
+      date: '2026-01-12',
+      merchant: 'Starbucks',
+      lines: [
+        { key: 'a', desc: 'Latte', amount: '245.00', category: 'Cafe', include: true },
+        { key: 'b', desc: 'Tip', amount: '20.00', category: 'Other', include: true }
+      ]
+    }))
     const user = userEvent.setup()
     render(<TripScreen />)
     await user.upload(fileInput(), new File(['x'], 'receipt.jpg', { type: 'image/jpeg' }))
 
+    await waitFor(() => expect(screen.getByRole('dialog', { name: 'Review receipt lines' })).toBeInTheDocument())
+    expect(useTripStore.getState().current.expenses).toHaveLength(0)
+    expect(useToastStore.getState().message).toMatch(/^Found 2 lines/)
+
+    await user.click(screen.getByLabelText('Include Tip'))
+    await user.click(screen.getByRole('button', { name: 'Add 1 expense' }))
+
+    await waitFor(() => expect(useTripStore.getState().current.expenses).toHaveLength(1))
+    const [exp] = useTripStore.getState().current.expenses
+    expect(exp.desc).toBe('Latte')
+    expect(exp.amount).toBe('245.00')
+    expect(exp.date).toBe('2026-01-12')
+    expect(exp.category).toBe('Cafe')
+    expect(useToastStore.getState().message).toMatch(/^Added 1 expense/)
+  })
+
+  it('applies a matched payer from the scan and passes the trip roster to scanReceiptLines', async () => {
+    useTripStore.getState().addPerson('Alex')
+    vi.mocked(scanReceiptLines).mockResolvedValue(linesScan({
+      date: '2026-09-16',
+      payer: 'Alex',
+      merchant: '597071',
+      lines: [{ key: '1', desc: '597071', amount: '85.00', category: 'Other', include: true }]
+    }))
+    const user = userEvent.setup()
+    render(<TripScreen />)
+    await uploadAndConfirm(user)
+
     await waitFor(() => expect(useTripStore.getState().current.expenses).toHaveLength(1))
     expect(useTripStore.getState().current.expenses[0].payer).toBe('Alex')
-    expect(scanReceipt).toHaveBeenCalledWith(expect.anything(), useTripStore.getState().current.people)
+    expect(scanReceiptLines).toHaveBeenCalledWith(expect.anything(), useTripStore.getState().current.people)
   })
 
   it('adds a blank expense with a fallback toast when nothing was detected', async () => {
-    vi.mocked(scanReceipt).mockResolvedValue({ amount: null, date: null, merchant: null, payer: null })
+    vi.mocked(scanReceiptLines).mockResolvedValue({ date: null, payer: null, merchant: null, lines: [] })
     const user = userEvent.setup()
     render(<TripScreen />)
     await user.upload(fileInput(), new File(['x'], 'r.jpg', { type: 'image/jpeg' }))
@@ -98,10 +134,11 @@ describe('TripScreen — receipt scanning', () => {
     await waitFor(() => expect(useTripStore.getState().current.expenses).toHaveLength(1))
     expect(useTripStore.getState().current.expenses[0].amount).toBe('')
     expect(useToastStore.getState().message).toBe('Could not detect receipt details — expense added, fill it in')
+    expect(screen.queryByRole('dialog', { name: 'Review receipt lines' })).not.toBeInTheDocument()
   })
 
-  it('adds a blank expense and shows a failure toast when scanReceipt rejects', async () => {
-    vi.mocked(scanReceipt).mockRejectedValue(new Error('boom'))
+  it('adds a blank expense and shows a failure toast when scanReceiptLines rejects', async () => {
+    vi.mocked(scanReceiptLines).mockRejectedValue(new Error('boom'))
     const user = userEvent.setup()
     render(<TripScreen />)
     await user.upload(fileInput(), new File(['x'], 'r.jpg', { type: 'image/jpeg' }))
@@ -111,10 +148,10 @@ describe('TripScreen — receipt scanning', () => {
   })
 
   it('does not upload a receipt when the trip is not cloud-synced', async () => {
-    vi.mocked(scanReceipt).mockResolvedValue({ amount: '10', date: null, merchant: null, payer: null })
+    vi.mocked(scanReceiptLines).mockResolvedValue(linesScan())
     const user = userEvent.setup()
     render(<TripScreen />)
-    await user.upload(fileInput(), new File(['x'], 'r.jpg', { type: 'image/jpeg' }))
+    await uploadAndConfirm(user)
 
     await waitFor(() => expect(useTripStore.getState().current.expenses).toHaveLength(1))
     expect(uploadReceipt).not.toHaveBeenCalled()
@@ -123,11 +160,11 @@ describe('TripScreen — receipt scanning', () => {
 
   it('uploads the receipt and stores its path when the trip is cloud-synced', async () => {
     useTripStore.setState(s => ({ current: { ...s.current, cloudSync: true } }))
-    vi.mocked(scanReceipt).mockResolvedValue({ amount: '10', date: null, merchant: null, payer: null })
+    vi.mocked(scanReceiptLines).mockResolvedValue(linesScan())
     vi.mocked(uploadReceipt).mockResolvedValue({ path: 'trip1/abc.jpg' })
     const user = userEvent.setup()
     render(<TripScreen />)
-    await user.upload(fileInput(), new File(['x'], 'r.jpg', { type: 'image/jpeg' }))
+    await uploadAndConfirm(user)
 
     await waitFor(() => expect(useTripStore.getState().current.expenses).toHaveLength(1))
     expect(useTripStore.getState().current.expenses[0].receiptPath).toBe('trip1/abc.jpg')
@@ -135,21 +172,25 @@ describe('TripScreen — receipt scanning', () => {
 
   it('still adds the expense with no receiptPath when the upload fails', async () => {
     useTripStore.setState(s => ({ current: { ...s.current, cloudSync: true } }))
-    vi.mocked(scanReceipt).mockResolvedValue({ amount: '10', date: null, merchant: null, payer: null })
+    vi.mocked(scanReceiptLines).mockResolvedValue(linesScan({
+      lines: [{ key: '1', desc: 'Item', amount: '10.00', category: 'Other', include: true }]
+    }))
     vi.mocked(uploadReceipt).mockResolvedValue({ error: true })
     const user = userEvent.setup()
     render(<TripScreen />)
     await user.upload(fileInput(), new File(['x'], 'r.jpg', { type: 'image/jpeg' }))
+    await waitFor(() => expect(screen.getByRole('dialog', { name: 'Review receipt lines' })).toBeInTheDocument())
+    expect(useToastStore.getState().message).toContain('receipt photo could not be saved')
+    await user.click(screen.getByRole('button', { name: 'Add 1 expense' }))
 
     await waitFor(() => expect(useTripStore.getState().current.expenses).toHaveLength(1))
     expect(useTripStore.getState().current.expenses[0].receiptPath).toBeNull()
-    expect(useTripStore.getState().current.expenses[0].amount).toBe('10')
-    expect(useToastStore.getState().message).toContain('receipt photo could not be saved')
+    expect(useTripStore.getState().current.expenses[0].amount).toBe('10.00')
   })
 
   it('notes the failed upload alongside the OCR failure toast when both fail', async () => {
     useTripStore.setState(s => ({ current: { ...s.current, cloudSync: true } }))
-    vi.mocked(scanReceipt).mockRejectedValue(new Error('boom'))
+    vi.mocked(scanReceiptLines).mockRejectedValue(new Error('boom'))
     vi.mocked(uploadReceipt).mockResolvedValue({ error: true })
     const user = userEvent.setup()
     render(<TripScreen />)
@@ -161,7 +202,7 @@ describe('TripScreen — receipt scanning', () => {
 
   it('keeps the receipt path even when OCR itself fails', async () => {
     useTripStore.setState(s => ({ current: { ...s.current, cloudSync: true } }))
-    vi.mocked(scanReceipt).mockRejectedValue(new Error('boom'))
+    vi.mocked(scanReceiptLines).mockRejectedValue(new Error('boom'))
     vi.mocked(uploadReceipt).mockResolvedValue({ path: 'trip1/abc.jpg' })
     const user = userEvent.setup()
     render(<TripScreen />)
@@ -174,11 +215,14 @@ describe('TripScreen — receipt scanning', () => {
   it('asks to extend the trip dates when the scanned date falls outside them, and does so on confirm', async () => {
     useTripStore.getState().updateTripMeta('tripDateStart', '2026-01-01')
     useTripStore.getState().updateTripMeta('tripDateEnd', '2026-01-05')
-    vi.mocked(scanReceipt).mockResolvedValue({ amount: '85.00', date: '2026-01-10', merchant: null, payer: null })
+    vi.mocked(scanReceiptLines).mockResolvedValue(linesScan({
+      date: '2026-01-10',
+      lines: [{ key: '1', desc: 'Item', amount: '85.00', category: 'Other', include: true }]
+    }))
     const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true)
     const user = userEvent.setup()
     render(<TripScreen />)
-    await user.upload(fileInput(), new File(['x'], 'receipt.jpg', { type: 'image/jpeg' }))
+    await uploadAndConfirm(user)
 
     await waitFor(() => expect(useTripStore.getState().current.expenses).toHaveLength(1))
     expect(confirmSpy).toHaveBeenCalledWith(expect.stringContaining('2026-01-10'))
@@ -189,11 +233,14 @@ describe('TripScreen — receipt scanning', () => {
   it('leaves the trip dates untouched when the extend prompt is declined', async () => {
     useTripStore.getState().updateTripMeta('tripDateStart', '2026-01-01')
     useTripStore.getState().updateTripMeta('tripDateEnd', '2026-01-05')
-    vi.mocked(scanReceipt).mockResolvedValue({ amount: '85.00', date: '2026-01-10', merchant: null, payer: null })
+    vi.mocked(scanReceiptLines).mockResolvedValue(linesScan({
+      date: '2026-01-10',
+      lines: [{ key: '1', desc: 'Item', amount: '85.00', category: 'Other', include: true }]
+    }))
     vi.spyOn(window, 'confirm').mockReturnValue(false)
     const user = userEvent.setup()
     render(<TripScreen />)
-    await user.upload(fileInput(), new File(['x'], 'receipt.jpg', { type: 'image/jpeg' }))
+    await uploadAndConfirm(user)
 
     await waitFor(() => expect(useTripStore.getState().current.expenses).toHaveLength(1))
     expect(useTripStore.getState().current.tripDateEnd).toBe('2026-01-05')
@@ -202,26 +249,40 @@ describe('TripScreen — receipt scanning', () => {
   it('never prompts when the scanned date already falls within the trip dates', async () => {
     useTripStore.getState().updateTripMeta('tripDateStart', '2026-01-01')
     useTripStore.getState().updateTripMeta('tripDateEnd', '2026-01-10')
-    vi.mocked(scanReceipt).mockResolvedValue({ amount: '85.00', date: '2026-01-05', merchant: null, payer: null })
+    vi.mocked(scanReceiptLines).mockResolvedValue(linesScan({
+      date: '2026-01-05',
+      lines: [{ key: '1', desc: 'Item', amount: '85.00', category: 'Other', include: true }]
+    }))
     const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true)
     const user = userEvent.setup()
     render(<TripScreen />)
-    await user.upload(fileInput(), new File(['x'], 'receipt.jpg', { type: 'image/jpeg' }))
+    await uploadAndConfirm(user)
 
     await waitFor(() => expect(useTripStore.getState().current.expenses).toHaveLength(1))
     expect(confirmSpy).not.toHaveBeenCalled()
   })
 
   it('disables the scan button while scanning', async () => {
-    let resolveScan!: (v: { amount: null; date: null; merchant: null; payer: null }) => void
-    vi.mocked(scanReceipt).mockReturnValue(new Promise(res => { resolveScan = res }))
+    let resolveScan!: (v: ReceiptLinesScanResult) => void
+    vi.mocked(scanReceiptLines).mockReturnValue(new Promise(res => { resolveScan = res }))
     const user = userEvent.setup()
     render(<TripScreen />)
     await user.upload(fileInput(), new File(['x'], 'r.jpg', { type: 'image/jpeg' }))
 
     expect(screen.getByText('Scanning…')).toBeDisabled()
-    resolveScan({ amount: null, date: null, merchant: null, payer: null })
+    resolveScan({ date: null, payer: null, merchant: null, lines: [] })
     await waitFor(() => expect(screen.getByText('📷 Scan receipt')).toBeInTheDocument())
+  })
+
+  it('adds nothing when the review modal is cancelled', async () => {
+    vi.mocked(scanReceiptLines).mockResolvedValue(linesScan())
+    const user = userEvent.setup()
+    render(<TripScreen />)
+    await user.upload(fileInput(), new File(['x'], 'r.jpg', { type: 'image/jpeg' }))
+    await waitFor(() => expect(screen.getByRole('dialog', { name: 'Review receipt lines' })).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(useTripStore.getState().current.expenses).toHaveLength(0)
+    expect(screen.queryByRole('dialog', { name: 'Review receipt lines' })).not.toBeInTheDocument()
   })
 })
 
