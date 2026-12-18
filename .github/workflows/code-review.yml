@@ -1,0 +1,38 @@
+name: Code Review
+
+# Requests GitHub Copilot code review on non-draft PRs.
+# Uses only the built-in GITHUB_TOKEN — no Anthropic/Claude API key.
+# Soft-succeeds if Copilot is unavailable for this account/repo so the rest of CI stays green.
+
+on:
+  pull_request:
+    types: [opened, synchronize, ready_for_review, reopened]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  review:
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    steps:
+      - name: Request GitHub Copilot code review
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set +e
+          resp="$(gh api --method POST \
+            -H "Accept: application/vnd.github+json" \
+            "/repos/${REPO}/pulls/${PR}/requested_reviewers" \
+            -f 'reviewers[]=copilot-pull-request-reviewer[bot]' 2>&1)"
+          code=$?
+          set -e
+          if [ "$code" -eq 0 ]; then
+            echo "Requested Copilot code review on PR #${PR}."
+            exit 0
+          fi
+          echo "::warning::Copilot code review was not requested (bot unavailable, already requested, or Copilot code review not enabled for this repo). Detail: ${resp}"
+          exit 0
