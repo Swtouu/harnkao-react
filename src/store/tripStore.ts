@@ -170,7 +170,18 @@ export const useTripStore = create<TripStore>()(
             } catch { /* ignore */ }
           }
         }
-        set({ current: t })
+        // same leave-trip hygiene as switchTrip — don't drop a pending push or leave
+        // the previous trip's poll running against the newly loaded id
+        flushPendingPush()
+        cancelRetry()
+        unsubscribePoll?.()
+        unsubscribePoll = null
+        // loading a share is not a local edit — don't schedule a push for the snapshot
+        skipDirtyTracking = true
+        set({ current: t, syncStatus: 'idle', pendingPassword: null, pendingRemoteTrip: null })
+        skipDirtyTracking = false
+        // join push/subscribe when the opened trip is cloud-synced (e.g. ?t= pull)
+        loadCloudTrip(t)
       },
 
       addPerson(name) {

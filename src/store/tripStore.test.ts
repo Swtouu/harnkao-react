@@ -213,6 +213,46 @@ describe('cloud sync', () => {
     expect(pushTrip).not.toHaveBeenCalled()
   })
 
+  it('loadSharedTrip of a cloud-synced trip pulls and starts subscribe without treating the load as a local edit', async () => {
+    const remote = {
+      ...useTripStore.getState().current,
+      id: 'trip_shared_live',
+      tripName: 'Shared Live',
+      cloudSync: true,
+      visibility: 'public' as const
+    }
+    vi.mocked(pullTrip).mockResolvedValueOnce({ trip: remote })
+    useTripStore.getState().loadSharedTrip(remote)
+    expect(subscribeTrip).toHaveBeenCalledWith(
+      'trip_shared_live',
+      expect.any(Function),
+      4000,
+      expect.any(Function),
+      expect.any(Function)
+    )
+    expect(pushTrip).not.toHaveBeenCalled()
+    await Promise.resolve()
+    expect(pullTrip).toHaveBeenCalledWith('trip_shared_live')
+    expect(useTripStore.getState().current.tripName).toBe('Shared Live')
+    expect(useTripStore.getState().current.cloudSync).toBe(true)
+  })
+
+  it('loadSharedTrip of a local-only share does not subscribe or pull', () => {
+    vi.mocked(subscribeTrip).mockClear()
+    vi.mocked(pullTrip).mockClear()
+    useTripStore.getState().loadSharedTrip({
+      id: 'trip_local_share',
+      tripName: 'Local Share',
+      people: ['A'],
+      expenses: [],
+      settledTransfers: [],
+      promptPay: {}
+    })
+    expect(subscribeTrip).not.toHaveBeenCalled()
+    expect(pullTrip).not.toHaveBeenCalled()
+    expect(useTripStore.getState().current.cloudSync).toBeFalsy()
+  })
+
   it('pushes (debounced) on enable and on each further edit', async () => {
     vi.useFakeTimers()
     useTripStore.getState().enableCloudSync()
