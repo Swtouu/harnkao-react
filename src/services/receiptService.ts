@@ -250,7 +250,7 @@ export interface ReceiptLinesScanResult {
 
 // Skip totals, tax, change, and other non-item rows when mining line items.
 const SKIP_LINE_ITEM =
-  /\b(grand\s*total|sub\s*total|subtotal|total\s*due|amount\s*due|net\s*total|total\s*amount|balance\s*due|amount|total|tax|vat|gst|change|cash|card|credit|debit|fee|service\s*charge)\b|รวม|ยอดรวม|ยอดสุทธิ|จำนวนเงิน|จำนวน|ยอดโอน|ยอดเงิน|ภาษี|เงินทอน|รับเงิน|ชำระ|ส่วนลด/i
+  /\b(grand\s*total|sub\s*total|subtotal|total\s*due|amount\s*due|net\s*total|total\s*amount|balance\s*due|amount|total|tax|vat|gst|change|cash|card|credit|debit|fee|service\s*charge)\b|รวม|ยอดรวม|ยอดสุทธิ|ยอดชำระ|จำนวนเงิน|จำนวน|ยอดโอน|ยอดเงิน|ภาษี|เงินสด|เงินทอน|รับเงิน|ชำระ|ส่วนลด|ค่าบริการ/i
 
 const AMOUNT_AT_END =
   /^(.+?)\s+(\d{1,3}(?:,\d{3})*(?:\.\d{2})|\d+\.\d{2}|\d{1,3}(?:,\d{3})+)\s*(?:THB|฿|บาท)?$/i

@@ -1,6 +1,14 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { scanReceipt, scanReceiptLines, parseLineItems, guessCategory } from './receiptService'
+
+const THAI_TAX_INVOICE_OCR = readFileSync(
+  join(dirname(fileURLToPath(import.meta.url)), '../../e2e/fixtures/thai-tax-invoice.ocr.txt'),
+  'utf8'
+)
 
 function mockCloudOcr(text: string) {
   vi.stubGlobal('fetch', vi.fn(async () => ({
@@ -145,6 +153,16 @@ describe('parseLineItems', () => {
   it('dedupes identical desc+amount rows', () => {
     expect(parseLineItems('Water 20.00\nWater 20.00')).toEqual([{ desc: 'Water', amount: '20.00' }])
   })
+
+  it('parses a real Thai tax-invoice OCR dump (ใบกำกับภาษีอย่างย่อ) into merchandise lines only', () => {
+    // Fixture mirrors iApp's documented หจก.บุญรอดคอฟฟี sample layout (issuer, tax id,
+    // short-form tax invoice header, BE date) plus typical POS merchandise/totals/cash rows.
+    expect(parseLineItems(THAI_TAX_INVOICE_OCR)).toEqual([
+      { desc: 'ชาเขียวนม ร้อน ขนาดใหญ่', amount: '60.00' },
+      { desc: 'ครัวซองต์เนย', amount: '45.00' },
+      { desc: 'น้ำเปล่า', amount: '20.00' }
+    ])
+  })
 })
 
 describe('guessCategory', () => {
@@ -175,5 +193,17 @@ describe('scanReceiptLines', () => {
     expect(result.lines).toHaveLength(1)
     expect(result.lines[0]).toMatchObject({ desc: '597071', amount: '85.00', include: true })
     expect(result.date).toBe('2026-09-16')
+  })
+
+  it('reviews a real Thai tax-invoice OCR dump into dated drafts with Cafe/Food guesses', async () => {
+    mockCloudOcr(THAI_TAX_INVOICE_OCR)
+    const result = await scanReceiptLines(file)
+    expect(result.date).toBe('2023-11-27') // 27/11/2566 BE → 2023-11-27 CE
+    expect(result.merchant).toBe('หจก.บุญรอดคอฟฟี (ตลาดรัตนบุรี)')
+    expect(result.lines).toEqual([
+      expect.objectContaining({ desc: 'ชาเขียวนม ร้อน ขนาดใหญ่', amount: '60.00', category: 'Cafe', include: true }),
+      expect.objectContaining({ desc: 'ครัวซองต์เนย', amount: '45.00', category: 'Other', include: true }),
+      expect.objectContaining({ desc: 'น้ำเปล่า', amount: '20.00', category: 'Other', include: true })
+    ])
   })
 })

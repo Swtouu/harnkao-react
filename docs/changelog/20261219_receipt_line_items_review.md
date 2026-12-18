@@ -40,6 +40,7 @@ Reuse opentyphoon text OCR; parse line items in the client; gate adds behind an 
 ## Testing
 - `npx vitest run src/services/receiptService.test.ts src/components/ReceiptReviewModal.test.tsx src/screens/TripScreen.test.tsx`
 - `npx playwright test e2e/receipt-scan.spec.ts e2e/receipt-attachment.spec.ts`
+- Real Thai tax-invoice fixtures (`e2e/fixtures/thai-tax-invoice.png` + `.ocr.txt`, shaped like iApp's ใบกำกับภาษีอย่างย่อ sample) cover parse + upload/include-exclude e2e.
 
 ## Summary
 Receipt scan now opens a review checklist of OCR line items; only included, optionally edited rows become trip expenses.
