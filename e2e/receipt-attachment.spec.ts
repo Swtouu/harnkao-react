@@ -43,6 +43,8 @@ test('scanning a receipt on a cloud-synced trip uploads it, and "📎 Receipt" o
     name: 'receipt.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('fake-image-bytes')
   })
 
+  await page.getByRole('dialog', { name: 'Review receipt lines' }).getByRole('button', { name: /Add \d+ expense/ }).click()
+
   const receiptButton = page.locator('.expense-card').getByText('📎 Receipt')
   await expect(receiptButton).toBeVisible()
 
@@ -74,6 +76,8 @@ test('a failed upload still adds the expense, with no "📎 Receipt" button', as
   await page.setInputFiles('input[type="file"]', {
     name: 'receipt.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('fake-image-bytes')
   })
+
+  await page.getByRole('dialog', { name: 'Review receipt lines' }).getByRole('button', { name: /Add \d+ expense/ }).click()
 
   await expect(page.locator('.expense-card')).toHaveCount(1)
   await expect(page.locator('.expense-card').getByText('📎 Receipt')).not.toBeVisible()

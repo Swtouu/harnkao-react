@@ -1,0 +1,110 @@
+import { useState } from 'react'
+import { CATEGORIES, CAT_EMOJI } from '../constants'
+import type { Category } from '../models'
+import type { ReceiptLineDraft } from '../services/receiptService'
+
+interface Props {
+  lines: ReceiptLineDraft[]
+  date: string | null
+  payer: string | null
+  onConfirm: (included: ReceiptLineDraft[]) => void
+  onCancel: () => void
+}
+
+export default function ReceiptReviewModal({ lines: initial, date, payer, onConfirm, onCancel }: Props) {
+  const [rows, setRows] = useState<ReceiptLineDraft[]>(() => initial.map(r => ({ ...r })))
+
+  function patch(key: string, over: Partial<ReceiptLineDraft>) {
+    setRows(rs => rs.map(r => (r.key === key ? { ...r, ...over } : r)))
+  }
+
+  const included = rows.filter(r => r.include)
+  const n = included.length
+
+  return (
+    <div className="modal-backdrop" onClick={e => e.target === e.currentTarget && onCancel()}>
+      <div
+        className="modal-box receipt-review-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Review receipt lines"
+        onClick={e => e.stopPropagation()}
+      >
+        <div className="modal-header">
+          <span className="modal-title">Review receipt lines</span>
+          <button type="button" className="modal-close" aria-label="Cancel review" onClick={onCancel}>×</button>
+        </div>
+
+        <div className="modal-section receipt-review-body">
+          <p className="modal-desc">
+            Check the lines to add as expenses
+            {date ? ` · date ${date}` : ''}
+            {payer ? ` · payer ${payer}` : ''}
+            . Uncheck any you want to skip.
+          </p>
+
+          {rows.length === 0 ? (
+            <div className="sidebar-empty">No line items found on this receipt.</div>
+          ) : (
+            <ul className="receipt-review-list">
+              {rows.map(row => (
+                <li key={row.key} className={`receipt-review-row${row.include ? '' : ' dimmed'}`}>
+                  <label className="receipt-review-check">
+                    <input
+                      type="checkbox"
+                      checked={row.include}
+                      aria-label={`Include ${row.desc || 'line'}`}
+                      onChange={e => patch(row.key, { include: e.target.checked })}
+                    />
+                  </label>
+                  <input
+                    type="text"
+                    aria-label="Description"
+                    className="receipt-review-desc"
+                    value={row.desc}
+                    disabled={!row.include}
+                    onChange={e => patch(row.key, { desc: e.target.value })}
+                    placeholder="What was it?"
+                  />
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    aria-label="Amount"
+                    className="receipt-review-amount"
+                    value={row.amount}
+                    disabled={!row.include}
+                    onChange={e => patch(row.key, { amount: e.target.value })}
+                    placeholder="0.00"
+                  />
+                  <select
+                    aria-label="Category"
+                    className="receipt-review-category"
+                    value={row.category}
+                    disabled={!row.include}
+                    onChange={e => patch(row.key, { category: e.target.value as Category })}
+                  >
+                    {CATEGORIES.map(c => (
+                      <option key={c} value={c}>{CAT_EMOJI[c]} {c}</option>
+                    ))}
+                  </select>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          <div className="receipt-review-actions">
+            <button type="button" className="btn btn-soft" onClick={onCancel}>Cancel</button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={n === 0}
+              onClick={() => onConfirm(included)}
+            >
+              {n === 0 ? 'Add expenses' : `Add ${n} expense${n === 1 ? '' : 's'}`}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}

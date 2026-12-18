@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { scanReceipt } from './receiptService'
+import { scanReceipt, scanReceiptLines, parseLineItems, guessCategory } from './receiptService'
 
 function mockCloudOcr(text: string) {
   vi.stubGlobal('fetch', vi.fn(async () => ({
@@ -114,5 +114,66 @@ describe('scanReceipt — falls back to Tesseract on any cloud failure', () => {
     ;(window as unknown as { Tesseract: unknown }).Tesseract = { recognize }
     const result = await scanReceipt(file)
     expect(result.merchant).toBe('Fallback Shop')
+  })
+})
+
+describe('parseLineItems', () => {
+  it('extracts description + amount pairs and skips totals/tax/change', () => {
+    const text = [
+      'Cafe Central',
+      'Latte Grande 120.00',
+      'Croissant 45.00',
+      'Subtotal 165.00',
+      'VAT 11.55',
+      'Total 176.55',
+      'Change 23.45'
+    ].join('\n')
+    expect(parseLineItems(text)).toEqual([
+      { desc: 'Latte Grande', amount: '120.00' },
+      { desc: 'Croissant', amount: '45.00' }
+    ])
+  })
+
+  it('accepts amount-first lines and Thai totals as skip labels', () => {
+    const text = '120.00 กาแฟลาเต้\n45.50 ขนมปัง\nยอดรวม 165.50'
+    expect(parseLineItems(text)).toEqual([
+      { desc: 'กาแฟลาเต้', amount: '120.00' },
+      { desc: 'ขนมปัง', amount: '45.50' }
+    ])
+  })
+
+  it('dedupes identical desc+amount rows', () => {
+    expect(parseLineItems('Water 20.00\nWater 20.00')).toEqual([{ desc: 'Water', amount: '20.00' }])
+  })
+})
+
+describe('guessCategory', () => {
+  it('maps obvious keywords and defaults to Other', () => {
+    expect(guessCategory('Iced latte')).toBe('Cafe')
+    expect(guessCategory('Grab taxi')).toBe('Transport')
+    expect(guessCategory('Mystery SKU')).toBe('Other')
+  })
+})
+
+describe('scanReceiptLines', () => {
+  it('returns editable drafts for each merchandise line with guessed categories', async () => {
+    mockCloudOcr('Starbucks\nLatte 120.00\nMuffin 55.00\nTotal 175.00\n12 Jan 2026')
+    const result = await scanReceiptLines(file)
+    expect(result.date).toBe('2026-01-12')
+    expect(result.merchant).toBe('Starbucks')
+    expect(result.lines).toEqual([
+      expect.objectContaining({ desc: 'Latte', amount: '120.00', category: 'Cafe', include: true }),
+      expect.objectContaining({ desc: 'Muffin', amount: '55.00', category: 'Other', include: true })
+    ])
+  })
+
+  it('falls back to a single merchant+total candidate when no line items parse', async () => {
+    mockCloudOcr(
+      'Bangkok Bank\nAmount 85.00 THB\nBank reference no. 597071\n16 Sep 26'
+    )
+    const result = await scanReceiptLines(file, ['Alex'])
+    expect(result.lines).toHaveLength(1)
+    expect(result.lines[0]).toMatchObject({ desc: '597071', amount: '85.00', include: true })
+    expect(result.date).toBe('2026-09-16')
   })
 })
