@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  NO_FILTERS, expenseTHB, filterExpenses, sortExpenses, groupByDate, sumTHB, formatDayLabel
+  NO_FILTERS, LIST_DESC_PREVIEW_MAX, expenseTHB, filterExpenses, sortExpenses, groupByDate, sumTHB, formatDayLabel, previewDesc
 } from './expenseListService'
 import type { Expense } from '../models'
 
@@ -12,6 +12,26 @@ function exp(over: Partial<Expense> = {}): Expense {
     ...over
   }
 }
+
+describe('previewDesc', () => {
+  it('returns the placeholder for a blank description', () => {
+    expect(previewDesc('')).toBe('(no description)')
+    expect(previewDesc('   ')).toBe('(no description)')
+  })
+
+  it('returns short descriptions unchanged', () => {
+    expect(previewDesc('Dinner')).toBe('Dinner')
+  })
+
+  it('trims long descriptions to a short preview with an ellipsis', () => {
+    const long = '7-11 (น้ำแข็ง ไส้กรอก ช็อคคาราเมล ซาลาเปาอู๋ ไอศกรีมอู๋/จัส)'
+    const preview = previewDesc(long)
+    expect(preview.length).toBeLessThanOrEqual(LIST_DESC_PREVIEW_MAX)
+    expect(preview.endsWith('…')).toBe(true)
+    expect(preview).not.toBe(long)
+    expect(long.startsWith(preview.slice(0, -1))).toBe(true)
+  })
+})
 
 describe('expenseTHB', () => {
   it('returns the amount as-is for THB', () => {

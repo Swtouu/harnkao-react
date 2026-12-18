@@ -16,7 +16,18 @@ export interface DayGroup {
 
 export const NO_FILTERS: ListFilters = { search: '', payer: '', category: '' }
 
+/** Max characters shown in a list-row description preview (full text stays on the card). */
+export const LIST_DESC_PREVIEW_MAX = 32
+
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+/** Short one-line label for ExpenseList rows — does not mutate the stored expense.desc. */
+export function previewDesc(desc: string, maxLen = LIST_DESC_PREVIEW_MAX): string {
+  const t = (desc ?? '').trim()
+  if (!t) return '(no description)'
+  if (t.length <= maxLen) return t
+  return `${t.slice(0, maxLen - 1).trimEnd()}…`
+}
 
 export function expenseTHB(e: Expense): number | null {
   const rate = e.currency === 'THB' ? 1 : e.currencyRate

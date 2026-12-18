@@ -55,6 +55,18 @@ describe('ExpenseList — rows', () => {
     expect(screen.getByText('—')).toBeInTheDocument()
   })
 
+  it('shows only a short preview for a long description, with the full text in the title', () => {
+    const long = '7-11 (น้ำแข็ง ไส้กรอก ช็อคคาราเมล ซาลาเปาอู๋ ไอศกรีมอู๋/จัส)'
+    add({ desc: long, amount: '120' })
+    renderList()
+    expect(screen.queryByText(long)).not.toBeInTheDocument()
+    const row = screen.getByRole('button', { name: /7-11/ })
+    expect(row).toHaveAttribute('title', long)
+    const desc = row.querySelector('.expense-list-desc')
+    expect(desc?.textContent).toMatch(/…$/)
+    expect((desc?.textContent ?? '').length).toBeLessThan(long.length)
+  })
+
   it('counts items, singular and plural', () => {
     add({ desc: 'A' })
     const { unmount } = renderList()

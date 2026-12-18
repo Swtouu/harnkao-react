@@ -4,7 +4,7 @@ import { useCurrencyStore } from '../store/currencyStore'
 import { CATEGORIES, CAT_EMOJI, SYM } from '../constants'
 import { formatTHB } from '../services/currencyService'
 import {
-  NO_FILTERS, filterExpenses, sortExpenses, groupByDate, sumTHB, formatDayLabel,
+  NO_FILTERS, filterExpenses, sortExpenses, groupByDate, sumTHB, formatDayLabel, previewDesc,
   type ListFilters, type SortMode
 } from '../services/expenseListService'
 import type { Expense } from '../models'
@@ -15,17 +15,20 @@ interface Props {
 }
 
 function Row({ e, selected, showDate, onSelect }: { e: Expense; selected: boolean; showDate: boolean; onSelect: () => void }) {
+  const fullDesc = e.desc.trim()
+  const label = previewDesc(e.desc)
   return (
     <li>
       <button
         type="button"
         className={`expense-list-item${selected ? ' active' : ''}`}
         aria-current={selected ? 'true' : undefined}
+        title={fullDesc || undefined}
         onClick={onSelect}
       >
         <span className="expense-list-emoji" aria-hidden="true">{CAT_EMOJI[e.category] ?? '•'}</span>
         <span className="expense-list-content">
-          <span className="expense-list-desc">{e.desc || '(no description)'}</span>
+          <span className="expense-list-desc">{label}</span>
           <span className="expense-list-meta">
             {showDate && e.date && <span>{e.date}</span>}
             {e.payer && <span>{e.payer}</span>}
