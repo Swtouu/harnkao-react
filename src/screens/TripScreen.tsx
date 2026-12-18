@@ -15,6 +15,7 @@ export default function TripScreen() {
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [scanning, setScanning] = useState(false)
   const [galleryOpen, setGalleryOpen] = useState(false)
+  const [selectedExpenseId, setSelectedExpenseId] = useState<number | null>(null)
   const receiptCount = current.expenses.filter(e => e.receiptPath).length
 
   async function handleReceiptFile(ev: ChangeEvent<HTMLInputElement>) {
@@ -52,53 +53,95 @@ export default function TripScreen() {
   }
 
   return (
-    <div className="trip-screen">
-      <div>
-        <div className="section-eyebrow">People in the trip</div>
-        <PersonList />
-      </div>
+    <div className="trip-screen-with-sidebar">
+      <aside className="expenses-sidebar">
+        <div className="sidebar-header">
+          <div className="sidebar-title">Expenses</div>
+          <div className="sidebar-count">{current.expenses.length} {current.expenses.length === 1 ? 'item' : 'items'}</div>
+        </div>
+        {current.expenses.length === 0 ? (
+          <div className="sidebar-empty">No expenses</div>
+        ) : (
+          <ul className="expenses-list">
+            {current.expenses.map(expense => (
+              <li
+                key={expense.id}
+                className={`expense-list-item ${selectedExpenseId === expense.id ? 'active' : ''}`}
+                onClick={() => {
+                  setSelectedExpenseId(expense.id)
+                  document.getElementById(`expense-${expense.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+                }}
+              >
+                <div className="expense-list-content">
+                  <div className="expense-list-desc">{expense.desc || '(no description)'}</div>
+                  <div className="expense-list-meta">
+                    <span className="expense-list-date">{expense.date || '—'}</span>
+                  </div>
+                </div>
+                <div className="expense-list-amount">
+                  {expense.amount}
+                  <span className="expense-list-currency">{expense.currency}</span>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </aside>
 
-      <div>
-        <div className="section-eyebrow">Expenses</div>
-        <div className="card" style={{ padding: '1rem' }}>
-          <div className="expenses-section">
-            {current.expenses.length === 0 ? (
-              <div className="empty-state">No expenses yet — add one below.</div>
-            ) : (
-              current.expenses.map((expense, i) => (
-                <ExpenseCard key={expense.id} expense={expense} index={i + 1} />
-              ))
-            )}
-          </div>
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', paddingTop: '0.75rem' }}>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/*"
-              capture="environment"
-              style={{ display: 'none' }}
-              onChange={handleReceiptFile}
-            />
-            <button
-              className="btn btn-soft"
-              onClick={() => fileInputRef.current?.click()}
-              disabled={scanning}
-            >
-              {scanning ? 'Scanning…' : '📷 Scan receipt'}
-            </button>
-            {receiptCount > 0 && (
-              <button className="btn btn-soft" onClick={() => setGalleryOpen(true)}>
-                🖼 Receipts ({receiptCount})
+      <div className="trip-screen">
+        <div>
+          <div className="section-eyebrow">People in the trip</div>
+          <PersonList />
+        </div>
+
+        <div>
+          <div className="section-eyebrow">Expenses</div>
+          <div className="card" style={{ padding: '1rem' }}>
+            <div className="expenses-section">
+              {current.expenses.length === 0 ? (
+                <div className="empty-state">No expenses yet — add one below.</div>
+              ) : (
+                current.expenses.map((expense, i) => (
+                  <div
+                    key={expense.id}
+                    id={`expense-${expense.id}`}
+                    className={selectedExpenseId === expense.id ? 'expense-card-highlighted' : ''}
+                  >
+                    <ExpenseCard expense={expense} index={i + 1} />
+                  </div>
+                ))
+              )}
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', paddingTop: '0.75rem' }}>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                capture="environment"
+                style={{ display: 'none' }}
+                onChange={handleReceiptFile}
+              />
+              <button
+                className="btn btn-soft"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={scanning}
+              >
+                {scanning ? 'Scanning…' : '📷 Scan receipt'}
               </button>
-            )}
-            <button className="btn btn-soft" onClick={() => addExpense()}>
-              + Add expense
-            </button>
+              {receiptCount > 0 && (
+                <button className="btn btn-soft" onClick={() => setGalleryOpen(true)}>
+                  🖼 Receipts ({receiptCount})
+                </button>
+              )}
+              <button className="btn btn-soft" onClick={() => addExpense()}>
+                + Add expense
+              </button>
+            </div>
           </div>
         </div>
-      </div>
 
-      {galleryOpen && <ReceiptGalleryModal onClose={() => setGalleryOpen(false)} />}
+        {galleryOpen && <ReceiptGalleryModal onClose={() => setGalleryOpen(false)} />}
+      </div>
     </div>
   )
 }
