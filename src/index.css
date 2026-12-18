@@ -442,7 +442,7 @@ body {
 .expense-list-emoji { font-size: 0.9rem; flex-shrink: 0; }
 .expense-list-content { flex: 1; min-width: 0; }
 .expense-list-desc {
-  font-size: 0.82rem; font-weight: 600; color: var(--text);
+  display: block; font-size: 0.82rem; font-weight: 600; color: var(--text);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .expense-list-meta { display: flex; gap: 0.4rem; font-size: 0.7rem; color: var(--text-hint); }
