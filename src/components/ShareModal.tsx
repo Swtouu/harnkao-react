@@ -10,17 +10,18 @@ interface Props {
 export default function ShareModal({ onClose }: Props) {
   const current   = useTripStore(s => s.current)
   const showToast = useToastStore(s => s.show)
-  const isPrivate = current.cloudSync && current.visibility === 'private'
+  const isCloudSynced = !!current.cloudSync
+  const isPrivate = isCloudSynced && current.visibility === 'private'
 
   const [longUrl, setLongUrl]     = useState('')
   const [shortUrl, setShortUrl]   = useState('')
   const [copying, setCopying]     = useState(false)
   const [shortening, setShortening] = useState(false)
 
-  // a private trip's link carries only its id — the recipient must know its password,
-  // fetched live from the cloud, instead of the trip data traveling inside the URL
+  // any cloud-synced trip shares as ?t=<id> so the opener pulls/subscribes live —
+  // a ?d= snapshot would drop cloudSync and never push friend's edits back
   async function buildUrl(): Promise<string> {
-    if (isPrivate) return `${window.location.origin}/?t=${current.id}`
+    if (isCloudSynced) return `${window.location.origin}/?t=${current.id}`
     const encoded = await encodeTrip(current)
     return `${window.location.origin}/?d=${encoded}`
   }
@@ -95,11 +96,19 @@ export default function ShareModal({ onClose }: Props) {
         </div>
 
         <div className="modal-section">
-          <div className="modal-section-label">{isPrivate ? '🔒 Private link' : '⚡ Quick link — no account needed'}</div>
+          <div className="modal-section-label">
+            {isPrivate
+              ? '🔒 Private link'
+              : isCloudSynced
+                ? '☁ Live cloud link'
+                : '⚡ Quick link — no account needed'}
+          </div>
           <p className="modal-desc">
             {isPrivate
               ? "This trip is private — the link only works with its password, asked for when it's opened."
-              : 'Encodes the trip into the URL itself. Instant, works offline.'}
+              : isCloudSynced
+                ? "Opens the live cloud copy of this trip so friends' edits sync back to you."
+                : 'Encodes the trip into the URL itself. Instant, works offline.'}
           </p>
 
           <button

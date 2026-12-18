@@ -14,7 +14,7 @@ test('switching display currency shows a live rate banner and converts the per-p
   await page.locator('select[title="Display currency"]').selectOption('USD')
   await expect(page.locator('.rate-banner')).toContainText('Live')
   await expect(page.locator('.rate-banner')).toContainText('฿1 = $0.0300')
-  await expect(page.getByText('$9.00')).toBeVisible()
+  await expect(page.locator('.per-person-converted')).toHaveText('$9.00')
 })
 
 test('falls back to the offline estimate when the live rate fetch fails', async ({ page }) => {

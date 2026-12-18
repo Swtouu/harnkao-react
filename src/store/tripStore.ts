@@ -57,6 +57,7 @@ interface TripStore {
   duplicateExpense: (id: number) => void
   repeatExpense: (id: number, untilDate: string) => void
   removeExpense: (id: number) => void
+  restoreExpense: (expense: Expense, index: number) => void
   updateExpense: <K extends keyof Expense>(id: number, field: K, value: Expense[K]) => void
   toggleSplit: (id: number, person: string) => void
   setSplitMode: (id: number, mode: Expense['splitMode']) => void
@@ -170,7 +171,18 @@ export const useTripStore = create<TripStore>()(
             } catch { /* ignore */ }
           }
         }
-        set({ current: t })
+        // same leave-trip hygiene as switchTrip — don't drop a pending push or leave
+        // the previous trip's poll running against the newly loaded id
+        flushPendingPush()
+        cancelRetry()
+        unsubscribePoll?.()
+        unsubscribePoll = null
+        // loading a share is not a local edit — don't schedule a push for the snapshot
+        skipDirtyTracking = true
+        set({ current: t, syncStatus: 'idle', pendingPassword: null, pendingRemoteTrip: null })
+        skipDirtyTracking = false
+        // join push/subscribe when the opened trip is cloud-synced (e.g. ?t= pull)
+        loadCloudTrip(t)
       },
 
       addPerson(name) {
@@ -277,6 +289,15 @@ export const useTripStore = create<TripStore>()(
             settledTransfers: []
           }
         }))
+      },
+
+      restoreExpense(expense, index) {
+        set(s => {
+          if (s.current.expenses.some(e => e.id === expense.id)) return s
+          const next = [...s.current.expenses]
+          next.splice(Math.min(index, next.length), 0, expense)
+          return { current: { ...s.current, expenses: next, settledTransfers: [] } }
+        })
       },
 
       updateExpense(id, field, value) {

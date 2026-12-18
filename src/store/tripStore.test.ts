@@ -213,6 +213,46 @@ describe('cloud sync', () => {
     expect(pushTrip).not.toHaveBeenCalled()
   })
 
+  it('loadSharedTrip of a cloud-synced trip pulls and starts subscribe without treating the load as a local edit', async () => {
+    const remote = {
+      ...useTripStore.getState().current,
+      id: 'trip_shared_live',
+      tripName: 'Shared Live',
+      cloudSync: true,
+      visibility: 'public' as const
+    }
+    vi.mocked(pullTrip).mockResolvedValueOnce({ trip: remote })
+    useTripStore.getState().loadSharedTrip(remote)
+    expect(subscribeTrip).toHaveBeenCalledWith(
+      'trip_shared_live',
+      expect.any(Function),
+      4000,
+      expect.any(Function),
+      expect.any(Function)
+    )
+    expect(pushTrip).not.toHaveBeenCalled()
+    await Promise.resolve()
+    expect(pullTrip).toHaveBeenCalledWith('trip_shared_live')
+    expect(useTripStore.getState().current.tripName).toBe('Shared Live')
+    expect(useTripStore.getState().current.cloudSync).toBe(true)
+  })
+
+  it('loadSharedTrip of a local-only share does not subscribe or pull', () => {
+    vi.mocked(subscribeTrip).mockClear()
+    vi.mocked(pullTrip).mockClear()
+    useTripStore.getState().loadSharedTrip({
+      id: 'trip_local_share',
+      tripName: 'Local Share',
+      people: ['A'],
+      expenses: [],
+      settledTransfers: [],
+      promptPay: {}
+    })
+    expect(subscribeTrip).not.toHaveBeenCalled()
+    expect(pullTrip).not.toHaveBeenCalled()
+    expect(useTripStore.getState().current.cloudSync).toBeFalsy()
+  })
+
   it('pushes (debounced) on enable and on each further edit', async () => {
     vi.useFakeTimers()
     useTripStore.getState().enableCloudSync()
@@ -754,5 +794,43 @@ describe('cloud sync', () => {
       expect(useTripStore.getState().retryingCloudDeletes).toBe(false)
       expect(useTripStore.getState().pendingCloudDeletes).toEqual([])
     })
+  })
+})
+
+describe('restoreExpense', () => {
+  function seed() {
+    const s = useTripStore.getState()
+    s.addExpense({ desc: 'one' })
+    s.addExpense({ desc: 'two' })
+    s.addExpense({ desc: 'three' })
+    return useTripStore.getState().current.expenses
+  }
+
+  it('puts a removed expense back at its original index', () => {
+    const [, two] = seed()
+    useTripStore.getState().removeExpense(two.id)
+    useTripStore.getState().restoreExpense(two, 1)
+    expect(useTripStore.getState().current.expenses.map(e => e.desc)).toEqual(['one', 'two', 'three'])
+  })
+
+  it('clamps an index past the end to the end', () => {
+    const [one] = seed()
+    useTripStore.getState().removeExpense(one.id)
+    useTripStore.getState().restoreExpense(one, 99)
+    expect(useTripStore.getState().current.expenses.map(e => e.desc)).toEqual(['two', 'three', 'one'])
+  })
+
+  it('ignores an expense whose id is already present', () => {
+    const [one] = seed()
+    useTripStore.getState().restoreExpense(one, 0)
+    expect(useTripStore.getState().current.expenses).toHaveLength(3)
+  })
+
+  it('resets settledTransfers, like every other balance-affecting change', () => {
+    const [one] = seed()
+    useTripStore.getState().removeExpense(one.id)
+    useTripStore.setState(s => ({ current: { ...s.current, settledTransfers: ['A→B'] } }))
+    useTripStore.getState().restoreExpense(one, 0)
+    expect(useTripStore.getState().current.settledTransfers).toEqual([])
   })
 })
