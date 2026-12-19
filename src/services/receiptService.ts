@@ -291,8 +291,8 @@ export function parseLineItems(text: string): ReceiptLineItem[] {
   const seen = new Set<string>()
 
   for (const line of lines) {
-    let desc = ''
-    let amountRaw = ''
+    let desc: string
+    let amountRaw: string
     let m = line.match(AMOUNT_AT_END)
     if (m) {
       desc = m[1].replace(/^[-*•·.\s]+/, '').trim()

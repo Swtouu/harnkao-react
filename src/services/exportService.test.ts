@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { exportCSV } from './exportService'
+import { exportCSV, exportPDF } from './exportService'
+import { googleFontsHref, printFontStack } from '../fonts'
 import type { Expense, Trip } from '../models'
 
 function expense(overrides: Partial<Expense>): Expense {
@@ -73,5 +74,23 @@ describe('exportCSV', () => {
     const text = await blobs[0].text()
     const lines = text.replace(/^\uFEFF/, '').split('\r\n')
     expect(lines[1]).toBe(',,,10,USD,,A,A')
+  })
+})
+
+describe('exportPDF — Sarabun', () => {
+  it('embeds the Sarabun stylesheet and stack so Thai trip text prints correctly', async () => {
+    const { blobs } = captureDownload()
+    vi.spyOn(window, 'open').mockReturnValue({} as Window)
+    exportPDF(trip({
+      tripName: 'ทริปเชียงใหม่',
+      people: ['ฟ้า'],
+      expenses: [expense({ desc: 'ข้าวซอย', amount: '80', payer: 'ฟ้า', splitWith: ['ฟ้า'] })]
+    }))
+    const html = await blobs[0].text()
+    expect(html).toContain(googleFontsHref())
+    expect(html).toContain(`font-family:${printFontStack()}`)
+    expect(html).toContain('ทริปเชียงใหม่')
+    expect(html).toContain('ข้าวซอย')
+    expect(html).not.toContain('DM Sans')
   })
 })

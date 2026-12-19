@@ -1,5 +1,6 @@
 import type { Trip } from '../models'
 import { SYM, NODEC, CAT_EMOJI } from '../constants'
+import { googleFontsHref, printFontStack } from '../fonts'
 import { computeBalances, computeSettlements } from './settlementService'
 
 function esc(s: string): string {
@@ -82,10 +83,10 @@ function buildPrintHTML(trip: Trip): string {
 <meta charset="UTF-8">
 <title>${esc(tripTitle)} — HarnKao Summary</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<link href="${googleFontsHref()}" rel="stylesheet">
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
-body{font-family:'DM Sans',system-ui,sans-serif;background:#F9F7FC;color:#2A1F3D;font-size:14px;line-height:1.6}
+body{font-family:${printFontStack()};background:#F9F7FC;color:#2A1F3D;font-size:14px;line-height:1.6}
 .page{max-width:800px;margin:0 auto;padding:2rem}
 .print-header{background:linear-gradient(135deg,#7B5EA7,#A090BA);color:white;border-radius:16px;padding:1.75rem 2rem;margin-bottom:1.5rem;display:flex;justify-content:space-between;align-items:flex-start;gap:1rem}
 .print-header h1{font-size:1.55rem;font-weight:700;letter-spacing:-0.02em}

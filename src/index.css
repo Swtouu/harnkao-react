@@ -64,7 +64,7 @@
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html { transition: background 0.3s; }
 body {
-  font-family: 'DM Sans', 'Segoe UI', system-ui, sans-serif;
+  font-family: 'Sarabun', 'Segoe UI', system-ui, sans-serif;
   background: var(--bg);
   color: var(--text);
   min-height: 100dvh;
