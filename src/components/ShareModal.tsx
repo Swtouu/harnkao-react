@@ -2,12 +2,14 @@ import { useState } from 'react'
 import { useTripStore } from '../store/tripStore'
 import { useToastStore } from '../store/toastStore'
 import { encodeTrip } from '../services/shareService'
+import { useT } from '../i18n'
 
 interface Props {
   onClose: () => void
 }
 
 export default function ShareModal({ onClose }: Props) {
+  const t = useT()
   const current   = useTripStore(s => s.current)
   const showToast = useToastStore(s => s.show)
   const isCloudSynced = !!current.cloudSync
@@ -32,9 +34,9 @@ export default function ShareModal({ onClose }: Props) {
       const url = await buildUrl()
       setLongUrl(url)
       await navigator.clipboard.writeText(url)
-      showToast('Link copied!')
+      showToast(t('linkCopied'))
     } catch {
-      showToast('Failed to copy link.')
+      showToast(t('copyFailed'))
     } finally {
       setCopying(false)
     }
@@ -54,7 +56,7 @@ export default function ShareModal({ onClose }: Props) {
       const { short } = await res.json() as { short: string }
       setShortUrl(short)
     } catch {
-      showToast('Could not shorten link.')
+      showToast(t('shortenFailed'))
     } finally {
       setShortening(false)
     }
@@ -63,26 +65,26 @@ export default function ShareModal({ onClose }: Props) {
   async function handleCopyShort() {
     try {
       await navigator.clipboard.writeText(shortUrl)
-      showToast('Short link copied!')
+      showToast(t('shortCopied'))
     } catch {
-      showToast('Could not copy link.')
+      showToast(t('couldNotCopy'))
     }
   }
 
   async function handleNativeShare() {
     if (!longUrl) return
     try {
-      await navigator.share({ title: current.tripName || 'HarnKao trip', url: longUrl })
+      await navigator.share({ title: current.tripName || t('shareTitleFallback'), url: longUrl })
     } catch (err) {
       if (err instanceof Error && err.name !== 'AbortError') {
-        showToast('Could not open share sheet.')
+        showToast(t('shareSheetFail'))
       }
     }
   }
 
   return (
     <div className="modal-backdrop" onClick={e => e.target === e.currentTarget && onClose()}>
-      <div className="modal-box" role="dialog" aria-modal="true" aria-label="Share trip">
+      <div className="modal-box" role="dialog" aria-modal="true" aria-label={t('shareTrip')}>
         <div className="modal-header">
           <span className="modal-title">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
@@ -90,25 +92,25 @@ export default function ShareModal({ onClose }: Props) {
               <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/>
               <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>
             </svg>
-            Share this trip
+            {t('shareThisTrip')}
           </span>
-          <button className="modal-close" onClick={onClose} aria-label="Close">×</button>
+          <button className="modal-close" onClick={onClose} aria-label={t('close')}>×</button>
         </div>
 
         <div className="modal-section">
           <div className="modal-section-label">
             {isPrivate
-              ? '🔒 Private link'
+              ? `🔒 ${t('privateLink')}`
               : isCloudSynced
-                ? '☁ Live cloud link'
-                : '⚡ Quick link — no account needed'}
+                ? `☁ ${t('liveCloudLink')}`
+                : `⚡ ${t('quickLink')}`}
           </div>
           <p className="modal-desc">
             {isPrivate
-              ? "This trip is private — the link only works with its password, asked for when it's opened."
+              ? t('privateLinkDesc')
               : isCloudSynced
-                ? "Opens the live cloud copy of this trip so friends' edits sync back to you."
-                : 'Encodes the trip into the URL itself. Instant, works offline.'}
+                ? t('liveLinkDesc')
+                : t('quickLinkDesc')}
           </p>
 
           <button
@@ -121,7 +123,7 @@ export default function ShareModal({ onClose }: Props) {
               <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
               <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
             </svg>
-            {copying ? 'Copying…' : 'Copy link'}
+            {copying ? t('copying') : t('copyLink')}
           </button>
 
           {longUrl && (
@@ -129,10 +131,10 @@ export default function ShareModal({ onClose }: Props) {
               <span className="quick-link-url">{longUrl}</span>
               <button
                 className="btn btn-soft"
-                onClick={() => navigator.clipboard.writeText(longUrl).then(() => showToast('Link copied!')).catch(() => showToast('Could not copy.'))}
+                onClick={() => navigator.clipboard.writeText(longUrl).then(() => showToast(t('linkCopied'))).catch(() => showToast(t('couldNotCopyShort')))}
                 style={{ flexShrink: 0, fontSize: '0.75rem', padding: '0.3rem 0.6rem' }}
               >
-                Copy
+                {t('copy')}
               </button>
               {'share' in navigator && (
                 <button
@@ -140,7 +142,7 @@ export default function ShareModal({ onClose }: Props) {
                   onClick={handleNativeShare}
                   style={{ flexShrink: 0, fontSize: '0.75rem', padding: '0.3rem 0.6rem' }}
                 >
-                  Share…
+                  {t('shareNative')}
                 </button>
               )}
             </div>
@@ -152,7 +154,7 @@ export default function ShareModal({ onClose }: Props) {
             disabled={shortening}
             style={{ width: '100%', justifyContent: 'center', marginTop: '0.5rem' }}
           >
-            {shortening ? 'Shortening…' : '✂️ Shorten link'}
+            {shortening ? t('shortening') : `✂️ ${t('shortenLink')}`}
           </button>
 
           {shortUrl && (
@@ -163,15 +165,15 @@ export default function ShareModal({ onClose }: Props) {
                 onClick={handleCopyShort}
                 style={{ flexShrink: 0, fontSize: '0.75rem', padding: '0.3rem 0.6rem' }}
               >
-                Copy
+                {t('copy')}
               </button>
               {'share' in navigator && (
                 <button
                   className="btn btn-soft"
-                  onClick={() => navigator.share({ title: current.tripName || 'HarnKao trip', url: shortUrl }).catch(() => {})}
+                  onClick={() => navigator.share({ title: current.tripName || t('shareTitleFallback'), url: shortUrl }).catch(() => {})}
                   style={{ flexShrink: 0, fontSize: '0.75rem', padding: '0.3rem 0.6rem' }}
                 >
-                  Share…
+                  {t('shareNative')}
                 </button>
               )}
             </div>

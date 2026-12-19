@@ -1,7 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
-
-const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']
-const DAYS   = ['Su','Mo','Tu','We','Th','Fr','Sa']
+import { useT, monthShort, weekdayShort } from '../i18n'
 
 interface Props {
   value: string             // YYYY-MM-DD or ''
@@ -27,7 +25,11 @@ function toISO(y: number, m: number, d: number): string {
   return `${y}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`
 }
 
-export default function DatePicker({ value, onChange, placeholder = 'Date', className, alignRight, min, max }: Props) {
+export default function DatePicker({ value, onChange, placeholder, className, alignRight, min, max }: Props) {
+  const t = useT()
+  const months = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(monthShort)
+  const days = [0, 1, 2, 3, 4, 5, 6].map(weekdayShort)
+  const resolvedPlaceholder = placeholder ?? t('date')
   const parsed    = parseYMD(value)
   const today     = new Date()
   const todayY    = today.getFullYear()
@@ -82,7 +84,7 @@ export default function DatePicker({ value, onChange, placeholder = 'Date', clas
   const yearBase    = Math.floor(cursor.y / 12) * 12
   const years       = Array.from({ length: 12 }, (_, i) => yearBase + i)
 
-  const label = parsed ? `${parsed.d} ${MONTHS[parsed.m - 1]} ${parsed.y}` : ''
+  const label = parsed ? `${parsed.d} ${months[parsed.m - 1]} ${parsed.y}` : ''
 
   return (
     <div className="datepicker-wrap" ref={wrapRef}>
@@ -91,7 +93,7 @@ export default function DatePicker({ value, onChange, placeholder = 'Date', clas
         className={`datepicker-trigger${className ? ' ' + className : ''}`}
         onClick={toggle}
       >
-        {label || <span className="dp-placeholder">{placeholder}</span>}
+        {label || <span className="dp-placeholder">{resolvedPlaceholder}</span>}
       </button>
 
       {open && (
@@ -102,12 +104,12 @@ export default function DatePicker({ value, onChange, placeholder = 'Date', clas
               <div className="dp-header">
                 <button className="dp-nav" onClick={prevMonth}>‹</button>
                 <button className="dp-title" onClick={() => setView('months')}>
-                  {MONTHS[cursor.m - 1]} {cursor.y}
+                  {months[cursor.m - 1]} {cursor.y}
                 </button>
                 <button className="dp-nav" onClick={nextMonth}>›</button>
               </div>
               <div className="dp-dow-row">
-                {DAYS.map(d => <span key={d}>{d}</span>)}
+                {days.map(d => <span key={d}>{d}</span>)}
               </div>
               <div className="dp-days-grid">
                 {Array.from({ length: firstDow }, (_, i) => <span key={`g${i}`} />)}
@@ -138,7 +140,7 @@ export default function DatePicker({ value, onChange, placeholder = 'Date', clas
                 <button className="dp-nav" onClick={() => setCursor(c => ({ ...c, y: c.y + 1 }))}>›</button>
               </div>
               <div className="dp-months-grid">
-                {MONTHS.map((name, i) => {
+                {months.map((name, i) => {
                   const m   = i + 1
                   const sel = parsed?.y === cursor.y && parsed?.m === m
                   return (

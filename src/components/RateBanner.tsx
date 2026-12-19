@@ -1,7 +1,9 @@
 import { useCurrencyStore } from '../store/currencyStore'
 import { SYM, NODEC } from '../constants'
+import { useT } from '../i18n'
 
 export default function RateBanner() {
+  const t = useT()
   const { displayCurrency, rates, source, ageMinutes } = useCurrencyStore()
 
   const rate = rates[displayCurrency]
@@ -14,16 +16,16 @@ export default function RateBanner() {
                          'dot dot-off'
 
   const statusText =
-    source === 'live'  ? 'Live'                        :
-    source === 'cache' ? `Cached · ${ageMinutes}m ago` :
-                         'Offline estimate'
+    source === 'live'  ? t('rateLive')                        :
+    source === 'cache' ? t('rateCached', { n: ageMinutes }) :
+                         t('rateOffline')
 
   return (
     <div className="rate-banner">
       <span className={dotClass} />
       {rate
         ? <span>฿1 = {sym}{rate.toFixed(dec)}</span>
-        : <span>Rate unavailable</span>
+        : <span>{t('rateUnavailable')}</span>
       }
       <span className="rate-status">{statusText}</span>
     </div>

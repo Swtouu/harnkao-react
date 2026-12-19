@@ -1,8 +1,10 @@
 import { useState } from 'react'
 import { useTripStore } from '../store/tripStore'
 import { AVATAR_CLASSES } from '../constants'
+import { useT } from '../i18n'
 
 export default function PersonList() {
+  const t = useT()
   const current = useTripStore(s => s.current)
   const addPerson = useTripStore(s => s.addPerson)
   const removePerson = useTripStore(s => s.removePerson)
@@ -24,19 +26,19 @@ export default function PersonList() {
               {p.trim().slice(0, 2).toUpperCase()}
             </span>
             <span>{p}</span>
-            <button onClick={() => removePerson(p)} aria-label={`Remove ${p}`}>✕</button>
+            <button onClick={() => removePerson(p)} aria-label={t('removePerson', { name: p })}>✕</button>
           </div>
         ))}
       </div>
       <div className="add-person-row">
         <input
           type="text"
-          placeholder="Add person…"
+          placeholder={t('addPersonPlaceholder')}
           value={input}
           onChange={e => setInput(e.target.value)}
           onKeyDown={e => e.key === 'Enter' && handleAdd()}
         />
-        <button className="btn btn-soft" onClick={handleAdd}>Add</button>
+        <button className="btn btn-soft" onClick={handleAdd}>{t('add')}</button>
       </div>
     </section>
   )

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { CATEGORIES, CAT_EMOJI } from '../constants'
 import type { Category } from '../models'
 import type { ReceiptLineDraft } from '../services/receiptService'
+import { useT, categoryLabel } from '../i18n'
 
 interface Props {
   lines: ReceiptLineDraft[]
@@ -12,6 +13,7 @@ interface Props {
 }
 
 export default function ReceiptReviewModal({ lines: initial, date, payer, onConfirm, onCancel }: Props) {
+  const t = useT()
   const [rows, setRows] = useState<ReceiptLineDraft[]>(() => initial.map(r => ({ ...r })))
 
   function patch(key: string, over: Partial<ReceiptLineDraft>) {
@@ -27,24 +29,24 @@ export default function ReceiptReviewModal({ lines: initial, date, payer, onConf
         className="modal-box receipt-review-modal"
         role="dialog"
         aria-modal="true"
-        aria-label="Review receipt lines"
+        aria-label={t('reviewReceiptLines')}
         onClick={e => e.stopPropagation()}
       >
         <div className="modal-header">
-          <span className="modal-title">Review receipt lines</span>
-          <button type="button" className="modal-close" aria-label="Cancel review" onClick={onCancel}>×</button>
+          <span className="modal-title">{t('reviewReceiptLines')}</span>
+          <button type="button" className="modal-close" aria-label={t('cancelReview')} onClick={onCancel}>×</button>
         </div>
 
         <div className="modal-section receipt-review-body">
           <p className="modal-desc">
-            Check the lines to add as expenses
-            {date ? ` · date ${date}` : ''}
-            {payer ? ` · payer ${payer}` : ''}
-            . Uncheck any you want to skip.
+            {t('reviewHint', {
+              date: date ? t('reviewDate', { date }) : '',
+              payer: payer ? t('reviewPayer', { payer }) : ''
+            })}
           </p>
 
           {rows.length === 0 ? (
-            <div className="sidebar-empty">No line items found on this receipt.</div>
+            <div className="sidebar-empty">{t('noLineItems')}</div>
           ) : (
             <ul className="receipt-review-list">
               {rows.map(row => (
@@ -53,23 +55,23 @@ export default function ReceiptReviewModal({ lines: initial, date, payer, onConf
                     <input
                       type="checkbox"
                       checked={row.include}
-                      aria-label={`Include ${row.desc || 'line'}`}
+                      aria-label={t('includeLine', { name: row.desc || t('includeFallback') })}
                       onChange={e => patch(row.key, { include: e.target.checked })}
                     />
                   </label>
                   <input
                     type="text"
-                    aria-label="Description"
+                    aria-label={t('description')}
                     className="receipt-review-desc"
                     value={row.desc}
                     disabled={!row.include}
                     onChange={e => patch(row.key, { desc: e.target.value })}
-                    placeholder="What was it?"
+                    placeholder={t('whatWasIt')}
                   />
                   <input
                     type="text"
                     inputMode="decimal"
-                    aria-label="Amount"
+                    aria-label={t('amount')}
                     className="receipt-review-amount"
                     value={row.amount}
                     disabled={!row.include}
@@ -77,14 +79,14 @@ export default function ReceiptReviewModal({ lines: initial, date, payer, onConf
                     placeholder="0.00"
                   />
                   <select
-                    aria-label="Category"
+                    aria-label={t('category')}
                     className="receipt-review-category"
                     value={row.category}
                     disabled={!row.include}
                     onChange={e => patch(row.key, { category: e.target.value as Category })}
                   >
                     {CATEGORIES.map(c => (
-                      <option key={c} value={c}>{CAT_EMOJI[c]} {c}</option>
+                      <option key={c} value={c}>{CAT_EMOJI[c]} {categoryLabel(c)}</option>
                     ))}
                   </select>
                 </li>
@@ -93,14 +95,14 @@ export default function ReceiptReviewModal({ lines: initial, date, payer, onConf
           )}
 
           <div className="receipt-review-actions">
-            <button type="button" className="btn btn-soft" onClick={onCancel}>Cancel</button>
+            <button type="button" className="btn btn-soft" onClick={onCancel}>{t('cancel')}</button>
             <button
               type="button"
               className="btn btn-primary"
               disabled={n === 0}
               onClick={() => onConfirm(included)}
             >
-              {n === 0 ? 'Add expenses' : `Add ${n} expense${n === 1 ? '' : 's'}`}
+              {n === 0 ? t('addExpenses') : t(n === 1 ? 'addNExpense' : 'addNExpenses', { n })}
             </button>
           </div>
         </div>

@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import { useTripStore } from '../store/tripStore'
 import { useCurrencyStore } from '../store/currencyStore'
+import { useLocaleStore, type Locale } from '../store/localeStore'
 import { CURRENCIES } from '../constants'
+import { useT } from '../i18n'
 import TripsModal from './TripsModal'
 import DatePicker from './DatePicker'
 
@@ -11,6 +13,7 @@ interface Props {
 }
 
 export default function AppHeader({ theme, onToggleTheme }: Props) {
+  const t = useT()
   const [tripsOpen, setTripsOpen] = useState(false)
 
   const tripName      = useTripStore(s => s.current.tripName)
@@ -23,6 +26,8 @@ export default function AppHeader({ theme, onToggleTheme }: Props) {
 
   const displayCurrency   = useCurrencyStore(s => s.displayCurrency)
   const setDisplayCurrency = useCurrencyStore(s => s.setDisplayCurrency)
+  const locale = useLocaleStore(s => s.locale)
+  const setLocale = useLocaleStore(s => s.setLocale)
 
   return (
     <>
@@ -35,22 +40,35 @@ export default function AppHeader({ theme, onToggleTheme }: Props) {
               </div>
               <div className="logo-text">
                 <h1>HarnKao</h1>
-                <p>หารข้าว — Trip Expense Splitter</p>
+                <p>หารข้าว — {t('appTagline')}</p>
               </div>
             </div>
 
             <div className="header-actions">
               {cloudEnabled && cloudSync && (
-                <span className="visibility-pill" title="Cloud sync visibility for this trip">
-                  {visibility === 'private' ? '🔒 Private' : '🌐 Public'}
+                <span className="visibility-pill" title={t('visibilityTitle')}>
+                  {visibility === 'private' ? `🔒 ${t('private')}` : `🌐 ${t('public')}`}
                 </span>
               )}
 
               <div className="currency-pill">
                 <select
+                  value={locale}
+                  onChange={e => setLocale(e.target.value as Locale)}
+                  title={t('language')}
+                  aria-label={t('language')}
+                >
+                  <option value="en">{t('langEn')}</option>
+                  <option value="th">{t('langTh')}</option>
+                </select>
+              </div>
+
+              <div className="currency-pill">
+                <select
                   value={displayCurrency}
                   onChange={e => setDisplayCurrency(e.target.value)}
-                  title="Display currency"
+                  title={t('displayCurrency')}
+                  aria-label={t('displayCurrency')}
                 >
                   {CURRENCIES.map(c => <option key={c} value={c}>{c}</option>)}
                 </select>
@@ -59,8 +77,8 @@ export default function AppHeader({ theme, onToggleTheme }: Props) {
               <button
                 className="theme-toggle"
                 onClick={onToggleTheme}
-                title="Toggle theme"
-                aria-label="Toggle theme"
+                title={t('toggleTheme')}
+                aria-label={t('toggleTheme')}
               >
                 {theme === 'light' ? '🌙' : '☀️'}
               </button>
@@ -68,12 +86,12 @@ export default function AppHeader({ theme, onToggleTheme }: Props) {
               <button
                 className="btn-trips"
                 onClick={() => setTripsOpen(true)}
-                title="My Trips"
+                title={t('myTrips')}
               >
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
                   <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
                 </svg>
-                My Trips
+                {t('myTrips')}
               </button>
             </div>
           </div>
@@ -82,7 +100,7 @@ export default function AppHeader({ theme, onToggleTheme }: Props) {
             <input
               className="trip-name-input"
               type="text"
-              placeholder="Trip name…"
+              placeholder={t('tripNamePlaceholder')}
               maxLength={60}
               value={tripName}
               onChange={e => updateTripMeta('tripName', e.target.value)}
@@ -91,14 +109,14 @@ export default function AppHeader({ theme, onToggleTheme }: Props) {
               <DatePicker
                 value={tripDateStart}
                 onChange={v => updateTripMeta('tripDateStart', v)}
-                placeholder="Start date"
+                placeholder={t('startDate')}
                 className="trip-date-input"
               />
               <span className="trip-date-sep">→</span>
               <DatePicker
                 value={tripDateEnd}
                 onChange={v => updateTripMeta('tripDateEnd', v)}
-                placeholder="End date"
+                placeholder={t('endDate')}
                 className="trip-date-input"
                 alignRight
               />
