@@ -338,6 +338,7 @@ describe('TripScreen — collapse and list', () => {
     await user.click(screen.getByRole('button', { name: /List/ }))
     const dialog = screen.getByRole('dialog', { name: 'Expense list' })
     expect(within(dialog).getByRole('button', { name: /Dinner/ })).toBeInTheDocument()
+    expect(dialog.querySelector('.sidebar-title')).toBeNull()
     await user.click(screen.getByRole('button', { name: 'Close list' }))
     expect(screen.queryByRole('dialog', { name: 'Expense list' })).not.toBeInTheDocument()
   })

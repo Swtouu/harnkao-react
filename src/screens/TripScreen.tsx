@@ -154,7 +154,7 @@ export default function TripScreen() {
                 ))
               )}
             </div>
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', paddingTop: '0.75rem' }}>
+            <div className="expenses-actions">
               <input
                 ref={fileInputRef}
                 type="file"
@@ -209,6 +209,7 @@ export default function TripScreen() {
               <div className="expense-list-sheet-body">
                 <ExpenseList
                   selectedId={selectedExpenseId}
+                  hideTitle
                   onSelect={id => { setListOpen(false); focusExpense(id) }}
                 />
               </div>

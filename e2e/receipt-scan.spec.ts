@@ -110,6 +110,41 @@ test('uploads a real Thai tax-invoice image and confirms only included merchandi
   await expect(page.locator('.expense-card').nth(0).getByRole('button').filter({ hasText: '27 Nov 2023' })).toBeVisible()
   await expect(page.locator('.expense-card').nth(1).getByPlaceholder('What was it?')).toHaveValue('ครัวซองต์เนย')
   await expect(page.locator('.expense-card').nth(1).getByPlaceholder('Amount')).toHaveValue('45.00')
+
+  const sidebar = page.locator('.expenses-sidebar')
+  await expect(sidebar.getByRole('button', { name: /ชาเขียวนม/ })).toBeVisible()
+  await expect(sidebar.getByRole('button', { name: /ครัวซองต์เนย/ })).toBeVisible()
+  await expect(sidebar.getByRole('button', { name: /น้ำเปล่า/ })).toHaveCount(0)
+})
+
+test('on a phone-sized screen, receipt review and the List sheet both work', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.route('**/api/ocr', route => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ text: THAI_TAX_INVOICE_OCR })
+  }))
+
+  await page.setInputFiles('input[type="file"]', THAI_TAX_INVOICE_PNG)
+
+  const review = page.getByRole('dialog', { name: 'Review receipt lines' })
+  await expect(review).toBeVisible()
+  await review.getByLabel('Include น้ำเปล่า').uncheck()
+  await review.getByRole('button', { name: 'Add 2 expenses' }).click()
+
+  await expect(page.locator('.expense-card')).toHaveCount(2)
+  await expect(page.locator('.expenses-sidebar')).not.toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+
+  await page.getByRole('button', { name: /List/ }).click()
+  const list = page.getByRole('dialog', { name: 'Expense list' })
+  await expect(list).toBeVisible()
+  await expect(list.getByRole('button', { name: /ชาเขียวนม/ })).toBeVisible()
+  await expect(list.getByRole('button', { name: /ครัวซองต์เนย/ })).toBeVisible()
+  await expect(list.getByRole('button', { name: /น้ำเปล่า/ })).toHaveCount(0)
+  await list.getByRole('button', { name: /ครัวซองต์เนย/ }).click()
+  await expect(list).not.toBeVisible()
+  await expect(page.locator('.expense-card-highlighted').getByPlaceholder('What was it?')).toHaveValue('ครัวซองต์เนย')
 })
 
 test('a receipt dated outside the trip dates offers to extend them, and does so on confirm', async ({ page }) => {

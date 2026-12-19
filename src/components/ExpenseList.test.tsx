@@ -38,6 +38,13 @@ describe('ExpenseList — rows', () => {
     expect(screen.getByText('No expenses')).toBeInTheDocument()
   })
 
+  it('hides the inner title when used inside the mobile list sheet', () => {
+    add({ desc: 'Dinner', amount: '300' })
+    render(<ExpenseList selectedId={null} onSelect={() => {}} hideTitle />)
+    expect(screen.queryByText('Expenses')).not.toBeInTheDocument()
+    expect(screen.getByText('1 item')).toBeInTheDocument()
+  })
+
   it('shows description, date, payer, amount with currency symbol, and category emoji per row', () => {
     add({ desc: 'Dinner', amount: '300', date: '2026-01-02', payer: 'Bob' }, 'Food')
     renderList()

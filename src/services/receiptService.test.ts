@@ -154,6 +154,14 @@ describe('parseLineItems', () => {
     expect(parseLineItems('Water 20.00\nWater 20.00')).toEqual([{ desc: 'Water', amount: '20.00' }])
   })
 
+  it('pairs a stacked item name with the amount on the next line', () => {
+    const text = 'ชาเขียวนม ร้อน ขนาดใหญ่\n60.00\nครัวซองต์เนย\n45.00\nรวม\n105.00'
+    expect(parseLineItems(text)).toEqual([
+      { desc: 'ชาเขียวนม ร้อน ขนาดใหญ่', amount: '60.00' },
+      { desc: 'ครัวซองต์เนย', amount: '45.00' }
+    ])
+  })
+
   it('parses a real Thai tax-invoice OCR dump (ใบกำกับภาษีอย่างย่อ) into merchandise lines only', () => {
     // Fixture mirrors iApp's documented หจก.บุญรอดคอฟฟี sample layout (issuer, tax id,
     // short-form tax invoice header, BE date) plus typical POS merchandise/totals/cash rows.

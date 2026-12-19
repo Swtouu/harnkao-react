@@ -16,6 +16,13 @@ async function addExpense(page: import('@playwright/test').Page, desc: string, a
   await card.getByPlaceholder('Amount').fill(amount)
 }
 
+test('the List button stays hidden on a desktop-width layout that already shows the sidebar', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await addExpense(page, 'Dinner', '300')
+  await expect(page.locator('.expenses-sidebar')).toBeVisible()
+  await expect(page.getByRole('button', { name: /List/ })).toHaveCount(0)
+})
+
 test('the sidebar lists every expense with its total, and clicking one scrolls to and highlights its card', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
   await addExpense(page, 'Dinner', '300')

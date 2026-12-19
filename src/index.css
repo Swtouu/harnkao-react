@@ -402,6 +402,7 @@ body {
   font-size: 0.7rem; font-weight: 600; color: var(--lilac-darker);
   background: var(--lilac-light); border-radius: 100px; padding: 0.05rem 0.5rem;
 }
+.expense-list-sheet .sidebar-header { justify-content: flex-end; }
 [data-theme='dark'] .sidebar-count { color: var(--lilac-dark); }
 .sidebar-empty { text-align: center; color: var(--text-hint); font-size: 0.8rem; padding: 1rem 0; }
 .sidebar-total {
@@ -452,7 +453,12 @@ body {
 }
 .expense-card-highlighted .expense-card { border-color: var(--lilac-deep); box-shadow: 0 0 0 3px rgba(160,144,186,0.25); }
 .expenses-toolbar { display: flex; justify-content: flex-end; gap: 0.5rem; padding-bottom: 0.6rem; }
-.list-toggle-btn { display: none; }
+.expenses-actions {
+  display: flex; justify-content: flex-end; flex-wrap: wrap;
+  gap: 0.5rem; padding-top: 0.75rem;
+}
+/* `.btn` later sets display:inline-flex, so hide the mobile List trigger with equal specificity */
+.btn.list-toggle-btn { display: none; }
 .expense-card-collapsed {
   display: flex; align-items: center; gap: 0.6rem; width: 100%;
   border: 1.5px solid var(--border-soft); border-radius: var(--radius);
@@ -472,7 +478,7 @@ body {
 @media (max-width: 1000px) {
   .app-main:has(.trip-screen-with-sidebar) { max-width: 860px; }
   .expenses-sidebar { display: none; }
-  .list-toggle-btn { display: inline-flex; }
+  .btn.list-toggle-btn { display: inline-flex; }
 }
 
 .card {
@@ -926,12 +932,39 @@ input[type=text]:focus, input[type=number]:focus, input[type=date]:focus, select
   margin-top: 1rem; padding-top: 0.75rem;
   border-top: 1px solid var(--border-soft);
 }
-@media (max-width: 520px) {
+@media (max-width: 560px) {
+  .modal-backdrop:has(.receipt-review-modal),
+  .modal-backdrop:has(.expense-list-sheet) {
+    align-items: flex-end;
+    padding: 0;
+  }
+  .receipt-review-modal,
+  .expense-list-sheet {
+    max-width: 100%;
+    max-height: 92dvh;
+    border-radius: 16px 16px 0 0;
+  }
+  .receipt-review-list { max-height: min(52dvh, 28rem); }
   .receipt-review-row {
     grid-template-columns: auto 1fr 4.5rem;
     grid-template-rows: auto auto;
+    gap: 0.45rem;
+    padding: 0.55rem 0.5rem;
   }
   .receipt-review-category { grid-column: 2 / -1; }
+  .receipt-review-check input { width: 1.2rem; height: 1.2rem; }
+  .receipt-review-desc,
+  .receipt-review-amount,
+  .receipt-review-category {
+    min-height: 2.25rem;
+    font-size: 0.9rem;
+  }
+  .receipt-review-actions {
+    position: sticky; bottom: 0;
+    background: var(--surface);
+    padding-bottom: 0.25rem;
+  }
+  .expense-list-sheet-body { max-height: 78dvh; }
 }
 
 /* Share modal */

@@ -12,6 +12,7 @@ import type { Expense } from '../models'
 interface Props {
   selectedId: number | null
   onSelect: (id: number) => void
+  hideTitle?: boolean
 }
 
 function Row({ e, selected, showDate, onSelect }: { e: Expense; selected: boolean; showDate: boolean; onSelect: () => void }) {
@@ -40,7 +41,7 @@ function Row({ e, selected, showDate, onSelect }: { e: Expense; selected: boolea
   )
 }
 
-export default function ExpenseList({ selectedId, onSelect }: Props) {
+export default function ExpenseList({ selectedId, onSelect, hideTitle }: Props) {
   const current = useTripStore(s => s.current)
   const { displayCurrency, rates } = useCurrencyStore()
   const [filters, setFilters] = useState<ListFilters>(NO_FILTERS)
@@ -65,8 +66,12 @@ export default function ExpenseList({ selectedId, onSelect }: Props) {
   return (
     <>
       <div className="sidebar-header">
-        <div className="sidebar-title">Expenses</div>
-        <div className="sidebar-count">{count}</div>
+        {hideTitle ? <div className="sidebar-count">{count}</div> : (
+          <>
+            <div className="sidebar-title">Expenses</div>
+            <div className="sidebar-count">{count}</div>
+          </>
+        )}
       </div>
 
       {n > 0 && (

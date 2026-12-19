@@ -256,6 +256,8 @@ const AMOUNT_AT_END =
   /^(.+?)\s+(\d{1,3}(?:,\d{3})*(?:\.\d{2})|\d+\.\d{2}|\d{1,3}(?:,\d{3})+)\s*(?:THB|฿|บาท)?$/i
 const AMOUNT_AT_START =
   /^(\d{1,3}(?:,\d{3})*(?:\.\d{2})|\d+\.\d{2})\s*(?:THB|฿|บาท)?\s+(.+)$/i
+const AMOUNT_ONLY =
+  /^(\d{1,3}(?:,\d{3})*(?:\.\d{2})|\d+\.\d{2}|\d{1,3}(?:,\d{3})+)\s*(?:THB|฿|บาท)?$/i
 
 function formatAmount(raw: string): string | null {
   const n = parseFloat(raw.replace(/,/g, ''))
@@ -290,6 +292,19 @@ export function parseLineItems(text: string): ReceiptLineItem[] {
   const items: ReceiptLineItem[] = []
   const seen = new Set<string>()
 
+  let pendingDesc: string | null = null
+
+  function pushItem(desc: string, amountRaw: string) {
+    if (desc.length < 2 || /^\d+$/.test(desc)) return
+    if (SKIP_LINE_ITEM.test(desc)) return
+    const amount = formatAmount(amountRaw)
+    if (!amount) return
+    const key = `${desc.toLowerCase()}|${amount}`
+    if (seen.has(key)) return
+    seen.add(key)
+    items.push({ desc, amount })
+  }
+
   for (const line of lines) {
     let desc = ''
     let amountRaw = ''
@@ -299,21 +314,37 @@ export function parseLineItems(text: string): ReceiptLineItem[] {
       amountRaw = m[2]
     } else {
       m = line.match(AMOUNT_AT_START)
-      if (!m) continue
-      amountRaw = m[1]
-      desc = m[2].replace(/^[-*•·.\s]+/, '').trim()
+      if (m) {
+        amountRaw = m[1]
+        desc = m[2].replace(/^[-*•·.\s]+/, '').trim()
+      }
     }
 
-    if (desc.length < 2 || /^\d+$/.test(desc)) continue
-    // totals / tax / change labels — not merchandise rows
-    if (SKIP_LINE_ITEM.test(desc)) continue
-    const amount = formatAmount(amountRaw)
-    if (!amount) continue
+    if (desc && amountRaw) {
+      pendingDesc = null
+      pushItem(desc, amountRaw)
+      continue
+    }
 
-    const key = `${desc.toLowerCase()}|${amount}`
-    if (seen.has(key)) continue
-    seen.add(key)
-    items.push({ desc, amount })
+    // Real OCR often stacks the item name and its price on separate lines
+    const onlyAmount = line.match(AMOUNT_ONLY)
+    if (onlyAmount && pendingDesc) {
+      pushItem(pendingDesc, onlyAmount[1])
+      pendingDesc = null
+      continue
+    }
+
+    const candidate = line.replace(/^[-*•·.\s]+/, '').trim()
+    if (
+      candidate.length >= 2 &&
+      !/^\d+$/.test(candidate) &&
+      !SKIP_LINE_ITEM.test(candidate) &&
+      /[a-zA-Z฀-๿]/.test(candidate)
+    ) {
+      pendingDesc = candidate
+    } else {
+      pendingDesc = null
+    }
   }
 
   return items
