@@ -123,6 +123,34 @@ describe('App — opening a share link', () => {
   })
 })
 
+describe('App — language', () => {
+  it('switches the tabs, share button, and document lang to Thai', async () => {
+    const user = userEvent.setup()
+    render(<App />)
+    expect(screen.getByRole('button', { name: 'Expenses' })).toBeInTheDocument()
+    await user.selectOptions(screen.getByLabelText('Language'), 'th')
+    expect(document.documentElement.lang).toBe('th')
+    expect(localStorage.getItem('hk_lang')).toBe('th')
+    expect(screen.getByRole('button', { name: 'ค่าใช้จ่าย' })).toHaveClass('active')
+    expect(screen.getByRole('button', { name: 'สรุป' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'สมุดบัญชี' })).toBeInTheDocument()
+    expect(screen.getByText('แชร์ทริป')).toBeInTheDocument()
+    expect(screen.getByText('ยังไม่มีรายการ — เพิ่มด้านล่างได้เลย')).toBeInTheDocument()
+    expect(screen.getByText('+ เพิ่มรายการ')).toBeInTheDocument()
+    expect(screen.getByText(/สแกนใบเสร็จ/)).toBeInTheDocument()
+    expect(screen.getByText('ทริปของฉัน')).toBeInTheDocument()
+  })
+
+  it('keeps English after switching back from Thai', async () => {
+    const user = userEvent.setup()
+    render(<App />)
+    await user.selectOptions(screen.getByLabelText('Language'), 'th')
+    await user.selectOptions(screen.getByLabelText('ภาษา'), 'en')
+    expect(screen.getByRole('button', { name: 'Expenses' })).toBeInTheDocument()
+    expect(screen.getByText('Share trip')).toBeInTheDocument()
+  })
+})
+
 describe('App — opening a private share link', () => {
   it('strips ?t= from the url and pulls the trip live from the cloud instead of decodeTrip', async () => {
     setUrl('/?t=trip_shared')

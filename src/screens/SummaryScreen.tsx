@@ -7,8 +7,10 @@ import { formatTHB } from '../services/currencyService'
 import { exportPDF, exportPNG, exportCSV } from '../services/exportService'
 import { CAT_EMOJI, AVATAR_CLASSES } from '../constants'
 import SettlementList from '../components/SettlementList'
+import { useT, categoryLabel } from '../i18n'
 
 export default function SummaryScreen() {
+  const t = useT()
   const current  = useTripStore(s => s.current)
   const { displayCurrency, rates } = useCurrencyStore()
   const showToast = useToastStore(s => s.show)
@@ -44,7 +46,7 @@ export default function SummaryScreen() {
     try {
       exportPDF(current)
     } catch {
-      showToast('Allow pop-ups to export PDF.')
+      showToast(t('allowPopupsPdf'))
     }
   }
 
@@ -54,12 +56,12 @@ export default function SummaryScreen() {
 
   async function handleExportPNG() {
     if (!summaryRef.current) return
-    showToast('Preparing PNG…')
+    showToast(t('preparingPng'))
     try {
       await exportPNG(current, summaryRef.current)
-      showToast('PNG downloaded!')
+      showToast(t('pngDownloaded'))
     } catch {
-      showToast('PNG failed — try PDF instead.')
+      showToast(t('pngFailed'))
     }
   }
 
@@ -67,13 +69,13 @@ export default function SummaryScreen() {
     <div className="summary-screen" ref={summaryRef}>
       {rateWarnings.length > 0 && (
         <div className="warn-banner">
-          ⚠️ Exchange rate unavailable for: {rateWarnings.join(', ')}. Excluded from settlement.
+          ⚠️ {t('rateUnavailableFor', { names: rateWarnings.join(', ') })}
         </div>
       )}
 
       <div className="card">
         <div className="export-bar">
-          <span className="export-bar-label">Export</span>
+          <span className="export-bar-label">{t('export')}</span>
           <button className="btn btn-soft btn-xs" onClick={handleExportPDF}>🖨 PDF</button>
           <button className="btn btn-soft btn-xs" onClick={handleExportPNG}>🖼 PNG</button>
           <button className="btn btn-soft btn-xs" onClick={handleExportCSV}>📄 CSV</button>
@@ -81,33 +83,33 @@ export default function SummaryScreen() {
 
         <div className="stat-grid" style={{ marginBottom: '1.1rem' }}>
           <div className="stat-card accent-stat">
-            <div className="stat-label">Total spent</div>
+            <div className="stat-label">{t('totalSpent')}</div>
             <div className="stat-value">{totalFmt.primary}</div>
             {totalFmt.secondary && <div className="stat-converted">{totalFmt.secondary}</div>}
           </div>
           <div className="stat-card">
-            <div className="stat-label">Expenses</div>
+            <div className="stat-label">{t('expenses')}</div>
             <div className="stat-value">{current.expenses.length}</div>
           </div>
           <div className="stat-card">
-            <div className="stat-label">People</div>
+            <div className="stat-label">{t('people')}</div>
             <div className="stat-value">{current.people.length}</div>
           </div>
         </div>
 
-        <div className="section-eyebrow">Who pays whom</div>
+        <div className="section-eyebrow">{t('whoPaysWhom')}</div>
         <SettlementList settlements={settlements} />
 
         {sortedCats.length > 0 && (
           <>
-            <div className="section-eyebrow" style={{ marginTop: '1.1rem' }}>By category</div>
+            <div className="section-eyebrow" style={{ marginTop: '1.1rem' }}>{t('byCategory')}</div>
             <div className="cat-breakdown">
               {sortedCats.map(([cat, amt]) => {
                 const f = formatTHB(amt, displayCurrency, rates)
                 const pct = Math.round((amt / maxCat) * 100)
                 return (
                   <div key={cat} className="cat-bar-row">
-                    <span className="cat-bar-label">{CAT_EMOJI[cat]} {cat}</span>
+                    <span className="cat-bar-label">{CAT_EMOJI[cat]} {categoryLabel(cat)}</span>
                     <div className="cat-bar-track">
                       <div className="cat-bar-fill" style={{ width: `${pct}%` }} />
                     </div>
@@ -119,10 +121,10 @@ export default function SummaryScreen() {
           </>
         )}
 
-        <div className="section-eyebrow" style={{ marginTop: '1.1rem' }}>Per person</div>
+        <div className="section-eyebrow" style={{ marginTop: '1.1rem' }}>{t('perPersonTitle')}</div>
         <table className="balance-table">
           <thead>
-            <tr><th>Person</th><th>Paid</th><th>Owes</th><th>Net</th></tr>
+            <tr><th>{t('person')}</th><th>{t('paid')}</th><th>{t('owes')}</th><th>{t('net')}</th></tr>
           </thead>
           <tbody>
             {current.people.map((p, i) => {

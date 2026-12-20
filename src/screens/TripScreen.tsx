@@ -8,6 +8,7 @@ import ReceiptGalleryModal from '../components/ReceiptGalleryModal'
 import ReceiptReviewModal from '../components/ReceiptReviewModal'
 import { scanReceiptLines, type ReceiptLineDraft, type ReceiptLinesScanResult } from '../services/receiptService'
 import { uploadReceipt } from '../services/cloudSyncService'
+import { useT } from '../i18n'
 
 interface PendingReceiptReview {
   scan: ReceiptLinesScanResult
@@ -16,6 +17,7 @@ interface PendingReceiptReview {
 }
 
 export default function TripScreen() {
+  const t = useT()
   const current        = useTripStore(s => s.current)
   const addExpense      = useTripStore(s => s.addExpense)
   const updateTripMeta  = useTripStore(s => s.updateTripMeta)
@@ -36,24 +38,24 @@ export default function TripScreen() {
     if (!file) return
 
     setScanning(true)
-    showToast('Scanning receipt…')
+    showToast(t('scanningReceipt'))
     // best-effort: a failed upload shouldn't block reviewing OCR lines
     const receiptPath = current.cloudSync
       ? await uploadReceipt(current.id, file).then(r => 'path' in r ? r.path : null, () => null)
       : null
-    const receiptNote = current.cloudSync && !receiptPath ? ' (receipt photo could not be saved)' : ''
+    const receiptNote = current.cloudSync && !receiptPath ? t('receiptPhotoFail') : ''
     try {
       const scan = await scanReceiptLines(file, current.people)
       if (scan.lines.length === 0) {
         addExpense({ receiptPath })
-        showToast('Could not detect receipt details — expense added, fill it in' + receiptNote)
+        showToast(t('receiptDetectFail') + receiptNote)
       } else {
         setReceiptReview({ scan, receiptPath, receiptNote })
-        showToast(`Found ${scan.lines.length} line${scan.lines.length === 1 ? '' : 's'} — review before adding` + receiptNote)
+        showToast(t(scan.lines.length === 1 ? 'foundLinesOne' : 'foundLinesMany', { n: scan.lines.length }) + receiptNote)
       }
     } catch {
       addExpense({ receiptPath })
-      showToast('Could not scan receipt — expense added, fill it in' + receiptNote)
+      showToast(t('receiptScanFail') + receiptNote)
     } finally {
       setScanning(false)
     }
@@ -74,12 +76,12 @@ export default function TripScreen() {
         receiptPath
       })
     }
-    showToast(`Added ${included.length} expense${included.length === 1 ? '' : 's'} from receipt` + receiptNote)
+    showToast(t(included.length === 1 ? 'addedExpensesOne' : 'addedExpensesMany', { n: included.length }) + receiptNote)
 
     const { tripDateStart, tripDateEnd } = current
     const before = tripDateStart && date && date < tripDateStart
     const after  = tripDateEnd && date && date > tripDateEnd
-    if (date && (before || after) && confirm(`This receipt's date (${date}) is outside the trip's dates. Update the trip's dates to include it?`)) {
+    if (date && (before || after) && confirm(t('receiptDateOutside', { date }))) {
       if (before) updateTripMeta('tripDateStart', date)
       if (after)  updateTripMeta('tripDateEnd', date)
     }
@@ -117,26 +119,26 @@ export default function TripScreen() {
 
       <div className="trip-screen">
         <div>
-          <div className="section-eyebrow">People in the trip</div>
+          <div className="section-eyebrow">{t('peopleInTrip')}</div>
           <PersonList />
         </div>
 
         <div>
-          <div className="section-eyebrow">Expenses</div>
+          <div className="section-eyebrow">{t('expenses')}</div>
           <div className="card" style={{ padding: '1rem' }}>
             <div className="expenses-toolbar">
               {current.expenses.length > 1 && (
                 <button type="button" className="btn btn-soft btn-xs" onClick={toggleAllCollapsed}>
-                  {allCollapsed ? 'Expand all' : 'Collapse all'}
+                  {allCollapsed ? t('expandAll') : t('collapseAll')}
                 </button>
               )}
               <button type="button" className="btn btn-soft btn-xs list-toggle-btn" onClick={() => setListOpen(true)}>
-                📋 List
+                📋 {t('list')}
               </button>
             </div>
             <div className="expenses-section">
               {current.expenses.length === 0 ? (
-                <div className="empty-state">No expenses yet — add one below.</div>
+                <div className="empty-state">{t('noExpensesYet')}</div>
               ) : (
                 current.expenses.map((expense, i) => (
                   <div
@@ -168,15 +170,15 @@ export default function TripScreen() {
                 onClick={() => fileInputRef.current?.click()}
                 disabled={scanning}
               >
-                {scanning ? 'Scanning…' : '📷 Scan receipt'}
+                {scanning ? t('scanning') : `📷 ${t('scanReceipt')}`}
               </button>
               {receiptCount > 0 && (
                 <button className="btn btn-soft" onClick={() => setGalleryOpen(true)}>
-                  🖼 Receipts ({receiptCount})
+                  🖼 {t('receiptsCount', { n: receiptCount })}
                 </button>
               )}
               <button className="btn btn-soft" onClick={() => addExpense()}>
-                + Add expense
+                {t('addExpense')}
               </button>
             </div>
           </div>
@@ -199,12 +201,12 @@ export default function TripScreen() {
             <div
               className="modal-box expense-list-sheet"
               role="dialog"
-              aria-label="Expense list"
+              aria-label={t('expenseList')}
               onClick={ev => ev.stopPropagation()}
             >
               <div className="modal-header">
-                <div className="modal-title">Expenses</div>
-                <button type="button" className="modal-close" aria-label="Close list" onClick={() => setListOpen(false)}>×</button>
+                <div className="modal-title">{t('expenses')}</div>
+                <button type="button" className="modal-close" aria-label={t('closeList')} onClick={() => setListOpen(false)}>×</button>
               </div>
               <div className="expense-list-sheet-body">
                 <ExpenseList

@@ -1,6 +1,8 @@
 import { useTripStore } from '../store/tripStore'
+import { useT } from '../i18n'
 
 export default function RemoteChangeBanner() {
+  const t = useT()
   const pendingRemoteTrip = useTripStore(s => s.pendingRemoteTrip)
   const applyPendingRemoteTrip = useTripStore(s => s.applyPendingRemoteTrip)
   const dismissPendingRemoteTrip = useTripStore(s => s.dismissPendingRemoteTrip)
@@ -9,10 +11,10 @@ export default function RemoteChangeBanner() {
 
   return (
     <div className="remote-change-banner">
-      <span>👥 A friend made changes to this trip.</span>
+      <span>👥 {t('friendChanged')}</span>
       <div className="remote-change-actions">
-        <button className="btn btn-primary btn-xs" onClick={applyPendingRemoteTrip}>Apply</button>
-        <button className="btn btn-soft btn-xs" onClick={dismissPendingRemoteTrip}>Dismiss</button>
+        <button className="btn btn-primary btn-xs" onClick={applyPendingRemoteTrip}>{t('apply')}</button>
+        <button className="btn btn-soft btn-xs" onClick={dismissPendingRemoteTrip}>{t('dismiss')}</button>
       </div>
     </div>
   )

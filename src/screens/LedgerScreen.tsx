@@ -4,6 +4,7 @@ import { useCurrencyStore } from '../store/currencyStore'
 import { computePairwiseLedger } from '../services/settlementService'
 import { formatTHB } from '../services/currencyService'
 import type { Settlement } from '../models'
+import { useT } from '../i18n'
 
 function LedgerTable({ rows, emptyLabel }: { rows: Settlement[]; emptyLabel: string }) {
   const { displayCurrency, rates } = useCurrencyStore()
@@ -30,6 +31,7 @@ function LedgerTable({ rows, emptyLabel }: { rows: Settlement[]; emptyLabel: str
 }
 
 export default function LedgerScreen() {
+  const t = useT()
   const current = useTripStore(s => s.current)
 
   const { raw, net } = useMemo(
@@ -40,18 +42,15 @@ export default function LedgerScreen() {
   return (
     <div className="ledger-screen">
       <div className="card">
-        <div className="hint">
-          Reference only — shows the underlying per-pair debt, not a payment plan.
-          For the minimum transfers to actually pay, use the Summary tab.
-        </div>
+        <div className="hint">{t('ledgerHint')}</div>
 
-        <div className="section-eyebrow" style={{ marginTop: '0.9rem' }}>Pairwise totals</div>
-        <div className="hint">Every direct debt from one person to another, expense by expense.</div>
-        <LedgerTable rows={raw} emptyLabel="No expenses yet." />
+        <div className="section-eyebrow" style={{ marginTop: '0.9rem' }}>{t('pairwiseTotals')}</div>
+        <div className="hint">{t('pairwiseTotalsHint')}</div>
+        <LedgerTable rows={raw} emptyLabel={t('noExpensesYetShort')} />
 
-        <div className="section-eyebrow" style={{ marginTop: '1.1rem' }}>Net pairwise</div>
-        <div className="hint">Each pair collapsed to one direction (what A and B owe each other, netted).</div>
-        <LedgerTable rows={net} emptyLabel="Nobody owes anybody." />
+        <div className="section-eyebrow" style={{ marginTop: '1.1rem' }}>{t('netPairwise')}</div>
+        <div className="hint">{t('netPairwiseHint')}</div>
+        <LedgerTable rows={net} emptyLabel={t('nobodyOwes')} />
       </div>
     </div>
   )

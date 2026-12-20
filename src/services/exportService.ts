@@ -1,6 +1,9 @@
 import type { Trip } from '../models'
 import { SYM, NODEC, CAT_EMOJI } from '../constants'
+import { googleFontsHref, printFontStack } from '../fonts'
 import { computeBalances, computeSettlements } from './settlementService'
+import { t, categoryLabel } from '../i18n'
+import { useLocaleStore } from '../store/localeStore'
 
 function esc(s: string): string {
   return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')
@@ -13,7 +16,9 @@ function fmtCur(n: number, cur: string): string {
 }
 
 function buildPrintHTML(trip: Trip): string {
-  const tripTitle = trip.tripName || 'Trip Summary'
+  const tripTitle = trip.tripName || t('tripSummaryFallback')
+  const locale = useLocaleStore.getState().locale
+  const dateLocale = locale === 'th' ? 'th-TH' : 'en-GB'
 
   // Reuse the same settlement math as SummaryScreen — do NOT re-derive differently here.
   const { paid, owed } = computeBalances(trip.people, trip.expenses)
@@ -46,7 +51,7 @@ function buildPrintHTML(trip: Trip): string {
   }).join('')
 
   const settleRows = settlements.length === 0
-    ? `<p style="background:#E8F5EE;color:#3a7d52;padding:0.8rem;border-radius:10px;font-weight:600;text-align:center;border:1px solid #B8DFC8">✓ All settled up! No transfers needed.</p>`
+    ? `<p style="background:#E8F5EE;color:#3a7d52;padding:0.8rem;border-radius:10px;font-weight:600;text-align:center;border:1px solid #B8DFC8">✓ ${esc(t('settleNoTransfers'))}</p>`
     : settlements.map(s => {
         const settled = trip.settledTransfers.includes(`${s.from}→${s.to}`)
         return `<div style="display:flex;align-items:center;gap:0.6rem;padding:0.6rem 0.9rem;background:${settled ? '#f5f5f5' : '#FBF3E5'};border:1px solid ${settled ? '#ddd' : '#EED9B8'};border-radius:10px;margin-bottom:0.4rem;${settled ? 'opacity:0.55' : ''}">
@@ -54,7 +59,7 @@ function buildPrintHTML(trip: Trip): string {
           <span style="color:#9A7040">→</span>
           <span style="font-weight:600">${esc(s.to)}</span>
           <span style="margin-left:auto;font-weight:700;color:${settled ? '#888' : '#9A7040'};${settled ? 'text-decoration:line-through' : ''}">฿${s.amount.toFixed(2)}</span>
-          ${settled ? '<span style="font-size:0.72rem;color:#3a7d52;font-weight:700">PAID</span>' : ''}
+          ${settled ? `<span style="font-size:0.72rem;color:#3a7d52;font-weight:700">${esc(t('paidStamp'))}</span>` : ''}
         </div>`
       }).join('')
 
@@ -66,10 +71,10 @@ function buildPrintHTML(trip: Trip): string {
     const amtTHB = rate && rate > 0 ? amt / rate : null
     const splitDesc = e.splitMode === 'equal'
       ? e.splitWith.join(', ')
-      : 'Custom: ' + trip.people.map(p => `${p} ${fmtCur(parseFloat(e.customAmounts[p]) || 0, e.currency)}`).join(', ')
+      : t('customSplit', { details: trip.people.map(p => `${p} ${fmtCur(parseFloat(e.customAmounts[p]) || 0, e.currency)}`).join(', ') })
     return `<tr>
       <td style="padding:0.45rem 0.4rem;border-bottom:1px solid #EDE7F6;color:#aaa;font-size:0.8rem">${i + 1}${e.date ? `<br><span style="font-size:0.68rem">${esc(e.date)}</span>` : ''}</td>
-      <td style="padding:0.45rem 0.4rem;border-bottom:1px solid #EDE7F6;font-weight:500">${esc(e.desc || '—')}${e.category ? `<br><span style="font-size:0.68rem;color:#aaa">${esc((CAT_EMOJI[e.category] ?? '') + ' ' + e.category)}</span>` : ''}${e.notes ? `<br><span style="font-size:0.68rem;color:#aaa;font-style:italic">${esc(e.notes)}</span>` : ''}</td>
+      <td style="padding:0.45rem 0.4rem;border-bottom:1px solid #EDE7F6;font-weight:500">${esc(e.desc || '—')}${e.category ? `<br><span style="font-size:0.68rem;color:#aaa">${esc((CAT_EMOJI[e.category] ?? '') + ' ' + categoryLabel(e.category))}</span>` : ''}${e.notes ? `<br><span style="font-size:0.68rem;color:#aaa;font-style:italic">${esc(e.notes)}</span>` : ''}</td>
       <td style="padding:0.45rem 0.4rem;border-bottom:1px solid #EDE7F6">${sym}${amt.toFixed(dec)}${amtTHB !== null && e.currency !== 'THB' ? `<br><span style="font-size:0.7rem;color:#aaa">≈฿${amtTHB.toFixed(2)}</span>` : ''}</td>
       <td style="padding:0.45rem 0.4rem;border-bottom:1px solid #EDE7F6">${esc(e.payer || '—')}</td>
       <td style="padding:0.45rem 0.4rem;border-bottom:1px solid #EDE7F6;font-size:0.78rem;color:#8674A3">${esc(splitDesc)}</td>
@@ -77,15 +82,15 @@ function buildPrintHTML(trip: Trip): string {
   }).join('')
 
   return `<!DOCTYPE html>
-<html>
+<html lang="${locale}">
 <head>
 <meta charset="UTF-8">
-<title>${esc(tripTitle)} — HarnKao Summary</title>
+<title>${esc(tripTitle)} — ${esc(t('printSummary'))}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<link href="${googleFontsHref()}" rel="stylesheet">
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
-body{font-family:'DM Sans',system-ui,sans-serif;background:#F9F7FC;color:#2A1F3D;font-size:14px;line-height:1.6}
+body{font-family:${printFontStack()};background:#F9F7FC;color:#2A1F3D;font-size:14px;line-height:1.6}
 .page{max-width:800px;margin:0 auto;padding:2rem}
 .print-header{background:linear-gradient(135deg,#7B5EA7,#A090BA);color:white;border-radius:16px;padding:1.75rem 2rem;margin-bottom:1.5rem;display:flex;justify-content:space-between;align-items:flex-start;gap:1rem}
 .print-header h1{font-size:1.55rem;font-weight:700;letter-spacing:-0.02em}
@@ -117,34 +122,34 @@ th{font-size:0.62rem;text-transform:uppercase;letter-spacing:0.08em;color:#B0A0C
       <div style="font-size:1.6rem;margin-bottom:0.35rem">🍚</div>
       <h1>${esc(tripTitle)}</h1>
       ${dateStr ? `<div class="sub">📅 ${esc(dateStr)}</div>` : ''}
-      <div class="sub">HarnKao — Trip Expense Splitter</div>
+      <div class="sub">HarnKao — ${esc(t('appTagline'))}</div>
     </div>
     <div class="right">
-      Generated<br>${new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}<br>
-      ${trip.people.length} people · ${trip.expenses.length} expenses
+      ${esc(t('printGenerated'))}<br>${new Date().toLocaleDateString(dateLocale, { day: 'numeric', month: 'short', year: 'numeric' })}<br>
+      ${esc(t('printPeopleExpenses', { people: trip.people.length, expenses: trip.expenses.length }))}
     </div>
   </div>
   <div class="stats">
-    <div class="stat accent"><div class="stat-lbl">Total Spent</div><div class="stat-val">฿${totalTHB.toFixed(2)}</div></div>
-    <div class="stat"><div class="stat-lbl">Expenses</div><div class="stat-val">${trip.expenses.length}</div></div>
-    <div class="stat"><div class="stat-lbl">People</div><div class="stat-val">${trip.people.length}</div></div>
+    <div class="stat accent"><div class="stat-lbl">${esc(t('totalSpent'))}</div><div class="stat-val">฿${totalTHB.toFixed(2)}</div></div>
+    <div class="stat"><div class="stat-lbl">${esc(t('expenses'))}</div><div class="stat-val">${trip.expenses.length}</div></div>
+    <div class="stat"><div class="stat-lbl">${esc(t('people'))}</div><div class="stat-val">${trip.people.length}</div></div>
   </div>
   <section>
-    <div class="section-title">⚖️ Balance per person</div>
-    <table><thead><tr><th>Person</th><th>Paid</th><th>Owes (share)</th><th>Net</th></tr></thead><tbody>${balRows}</tbody></table>
+    <div class="section-title">⚖️ ${esc(t('printBalance'))}</div>
+    <table><thead><tr><th>${esc(t('person'))}</th><th>${esc(t('paid'))}</th><th>${esc(t('printOwesShare'))}</th><th>${esc(t('net'))}</th></tr></thead><tbody>${balRows}</tbody></table>
   </section>
   <section>
-    <div class="section-title">💸 Who pays whom</div>
+    <div class="section-title">💸 ${esc(t('whoPaysWhom'))}</div>
     ${settleRows}
   </section>
   <section>
-    <div class="section-title">📋 Expense breakdown</div>
-    <table><thead><tr><th>#</th><th>Item</th><th>Amount</th><th>Paid by</th><th>Split</th></tr></thead><tbody>${expRows}</tbody></table>
+    <div class="section-title">📋 ${esc(t('printBreakdown'))}</div>
+    <table><thead><tr><th>#</th><th>${esc(t('printItem'))}</th><th>${esc(t('amount'))}</th><th>${esc(t('paidBy'))}</th><th>${esc(t('printSplit'))}</th></tr></thead><tbody>${expRows}</tbody></table>
   </section>
-  <div class="footer-note">Generated by HarnKao — หารข้าว</div>
+  <div class="footer-note">${esc(t('printFooter'))}</div>
   <div class="no-print">
-    <button class="print-btn" onclick="window.print()">🖨 Print / Save as PDF</button>
-    <button class="close-btn" onclick="window.close()">Close</button>
+    <button class="print-btn" onclick="window.print()">🖨 ${esc(t('printSave'))}</button>
+    <button class="close-btn" onclick="window.close()">${esc(t('close'))}</button>
   </div>
 </div>
 <script>document.fonts.ready.then(()=>setTimeout(()=>window.print(),400));</script>
@@ -182,7 +187,7 @@ function csvCell(s: string): string {
 }
 
 export function exportCSV(trip: Trip): void {
-  const header = ['Date', 'Description', 'Category', 'Amount', 'Currency', 'Amount (THB)', 'Paid by', 'Split with']
+  const header = [t('csvDate'), t('csvDesc'), t('csvCategory'), t('csvAmount'), t('csvCurrency'), t('csvThb'), t('csvPaidBy'), t('csvSplit')]
   const rows = trip.expenses.map(e => {
     const amt = parseFloat(e.amount) || 0
     const rate = e.currency === 'THB' ? 1 : e.currencyRate
@@ -190,7 +195,7 @@ export function exportCSV(trip: Trip): void {
     const splitDesc = e.splitMode === 'equal'
       ? e.splitWith.join('; ')
       : trip.people.map(p => `${p} ${fmtCur(parseFloat(e.customAmounts[p]) || 0, e.currency)}`).join('; ')
-    return [e.date, e.desc, e.category, amt.toString(), e.currency, amtTHB.toString(), e.payer, splitDesc]
+    return [e.date, e.desc, e.category ? categoryLabel(e.category) : '', amt.toString(), e.currency, amtTHB.toString(), e.payer, splitDesc]
   })
 
   const csv = [header, ...rows].map(r => r.map(csvCell).join(',')).join('\r\n')

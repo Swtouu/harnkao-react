@@ -1,12 +1,16 @@
 import { useState } from 'react'
 import { useTripStore } from '../store/tripStore'
 import { useToastStore } from '../store/toastStore'
+import { useLocaleStore } from '../store/localeStore'
+import { useT } from '../i18n'
 
 interface Props {
   onClose: () => void
 }
 
 export default function TripsModal({ onClose }: Props) {
+  const t = useT()
+  const locale = useLocaleStore(s => s.locale)
   const trips           = useTripStore(s => s.trips)
   const current         = useTripStore(s => s.current)
   const createTrip      = useTripStore(s => s.createTrip)
@@ -31,18 +35,19 @@ export default function TripsModal({ onClose }: Props) {
   const visBusy = syncStatus === 'syncing'
 
   const sorted = [...trips].sort((a, b) => b.updatedAt - a.updatedAt)
+  const dateLocale = locale === 'th' ? 'th-TH' : 'en-GB'
 
   async function handleGoPrivate() {
     if (!pwDraft) return
     const ok = await setVisibility('private', pwDraft)
     if (ok) { setPwDraft(''); setSettingPrivate(false) }
-    else showToast('Could not make trip private — try again.')
+    else showToast(t('privateFail'))
   }
 
   async function handleGoPublic() {
-    if (!confirm('Make this trip public? Anyone with the link will be able to view its expenses and receipt photos, with no password.')) return
+    if (!confirm(t('confirmMakePublic'))) return
     const ok = await setVisibility('public')
-    if (!ok) showToast('Could not make trip public — try again.')
+    if (!ok) showToast(t('publicFail'))
   }
 
   function handleCreate() {
@@ -57,42 +62,38 @@ export default function TripsModal({ onClose }: Props) {
 
   async function handleDelete(e: React.MouseEvent, id: string) {
     e.stopPropagation()
-    if (!confirm('Delete this trip? This cannot be undone.')) return
+    if (!confirm(t('confirmDeleteTrip'))) return
     const cloudDeleted = await deleteTrip(id)
-    if (!cloudDeleted) showToast('Trip removed here, but its cloud copy could not be deleted.')
+    if (!cloudDeleted) showToast(t('cloudDeleteFail'))
   }
 
   function handleClearAll() {
-    const message = cloudEnabled
-      ? 'Delete all trips and start fresh? This also deletes any cloud-synced trips permanently.'
-      : 'Delete all trips and start fresh? This cannot be undone.'
+    const message = cloudEnabled ? t('confirmClearCloud') : t('confirmClear')
     if (!confirm(message)) return
     const cloudFailures = clearAllData()
     onClose()
     cloudFailures.then(failures => {
       if (failures === 0) return
-      showToast(failures === 1
-        ? 'All trips cleared, but 1 cloud copy could not be deleted.'
-        : `All trips cleared, but ${failures} cloud copies could not be deleted.`)
+      showToast(failures === 1 ? t('clearCloudFailOne') : t('clearCloudFailMany', { n: failures }))
     })
   }
 
   return (
     <div className="modal-backdrop" onClick={e => e.target === e.currentTarget && onClose()}>
-      <div className="modal-box" role="dialog" aria-modal="true" aria-label="My Trips">
+      <div className="modal-box" role="dialog" aria-modal="true" aria-label={t('myTrips')}>
         <div className="modal-header">
           <span className="modal-title">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
               <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
             </svg>
-            My Trips
+            {t('myTrips')}
           </span>
-          <button className="modal-close" onClick={onClose} aria-label="Close">×</button>
+          <button className="modal-close" onClick={onClose} aria-label={t('close')}>×</button>
         </div>
 
         <div className="modal-section" style={{ paddingBottom: '0.75rem' }}>
           <button className="btn btn-primary" onClick={handleCreate} style={{ width: '100%', justifyContent: 'center' }}>
-            + New Trip
+            {t('newTrip')}
           </button>
         </div>
 
@@ -100,31 +101,31 @@ export default function TripsModal({ onClose }: Props) {
 
         <div className="modal-section">
           {sorted.length === 0 ? (
-            <div className="empty-state">No saved trips yet.</div>
+            <div className="empty-state">{t('noSavedTrips')}</div>
           ) : (
             <div className="trips-list">
-              {sorted.map(t => (
+              {sorted.map(trip => (
                 <div
-                  key={t.id}
-                  className={`trip-list-item${t.id === current.id ? ' active' : ''}`}
-                  onClick={() => handleSwitch(t.id)}
+                  key={trip.id}
+                  className={`trip-list-item${trip.id === current.id ? ' active' : ''}`}
+                  onClick={() => handleSwitch(trip.id)}
                 >
                   <div className="trip-list-info">
-                    <div className="trip-list-name">{t.name || 'Untitled trip'}</div>
+                    <div className="trip-list-name">{trip.name || t('untitledTrip')}</div>
                     <div className="trip-list-meta">
-                      {new Date(t.updatedAt).toLocaleDateString('en-GB', {
+                      {new Date(trip.updatedAt).toLocaleDateString(dateLocale, {
                         day: 'numeric', month: 'short', year: 'numeric'
                       })}
                     </div>
                   </div>
                   <div className="trip-list-actions">
-                    {t.id === current.id && (
-                      <span className="badge">Active</span>
+                    {trip.id === current.id && (
+                      <span className="badge">{t('active')}</span>
                     )}
                     <button
                       className="btn btn-danger btn-xs"
-                      onClick={e => handleDelete(e, t.id)}
-                      aria-label="Delete trip"
+                      onClick={e => handleDelete(e, trip.id)}
+                      aria-label={t('deleteTrip')}
                     >✕</button>
                   </div>
                 </div>
@@ -140,17 +141,17 @@ export default function TripsModal({ onClose }: Props) {
               {current.cloudSync ? (
                 <>
                   <p className="modal-desc">
-                    ☁ Cloud sync {visBusy ? 'is saving…' : syncStatus === 'error' ? 'ran into a problem' : 'is on'} for this trip.
+                    ☁ {visBusy ? t('cloudSyncSaving') : syncStatus === 'error' ? t('cloudSyncError') : t('cloudSyncOn')}
                   </p>
                   {current.visibility === 'private' ? (
                     <button className="btn" onClick={handleGoPublic} disabled={visBusy} style={{ width: '100%', justifyContent: 'center' }}>
-                      {visBusy ? 'Saving…' : '🔒 Private — make public'}
+                      {visBusy ? t('saving') : `🔒 ${t('makePublic')}`}
                     </button>
                   ) : settingPrivate ? (
                     <div className="load-trip-row">
                       <input
                         type="password"
-                        placeholder="Set a password"
+                        placeholder={t('setPassword')}
                         value={pwDraft}
                         onChange={e => setPwDraft(e.target.value)}
                         onKeyDown={e => e.key === 'Enter' && handleGoPrivate()}
@@ -158,18 +159,18 @@ export default function TripsModal({ onClose }: Props) {
                         autoFocus
                       />
                       <button className="btn btn-primary" onClick={handleGoPrivate} disabled={visBusy}>
-                        {visBusy ? 'Saving…' : 'Save'}
+                        {visBusy ? t('saving') : t('save')}
                       </button>
                     </div>
                   ) : (
                     <button className="btn" onClick={() => setSettingPrivate(true)} disabled={visBusy} style={{ width: '100%', justifyContent: 'center' }}>
-                      {visBusy ? 'Saving…' : '🌐 Public — make private'}
+                      {visBusy ? t('saving') : `🌐 ${t('makePrivate')}`}
                     </button>
                   )}
                 </>
               ) : (
                 <button className="btn" onClick={enableCloudSync} style={{ width: '100%', justifyContent: 'center' }}>
-                  ☁ Enable cloud sync for this trip
+                  ☁ {t('enableCloudSync')}
                 </button>
               )}
               <label className="checkbox-row">
@@ -178,16 +179,16 @@ export default function TripsModal({ onClose }: Props) {
                   checked={autoApplyRemote}
                   onChange={e => setAutoApplyRemote(e.target.checked)}
                 />
-                Auto-apply a friend's changes when they sync
+                {t('autoApplyRemote')}
               </label>
               {pendingCloudDeletes.length > 0 && (
                 <p className="modal-desc" style={{ marginTop: '0.5rem' }}>
                   {pendingCloudDeletes.length === 1
-                    ? '1 deleted trip\'s cloud copy could not be removed.'
-                    : `${pendingCloudDeletes.length} deleted trips' cloud copies could not be removed.`}
+                    ? t('pendingDeleteOne')
+                    : t('pendingDeleteMany', { n: pendingCloudDeletes.length })}
                   {' '}
                   <button className="btn btn-xs" onClick={retryPendingCloudDeletes} disabled={retrying}>
-                    {retrying ? 'Retrying…' : 'Retry now'}
+                    {retrying ? t('retrying') : t('retryNow')}
                   </button>
                 </p>
               )}
@@ -203,7 +204,7 @@ export default function TripsModal({ onClose }: Props) {
             onClick={handleClearAll}
             style={{ width: '100%', justifyContent: 'center', fontSize: '0.8rem' }}
           >
-            Reset all data
+            {t('resetAll')}
           </button>
         </div>
       </div>

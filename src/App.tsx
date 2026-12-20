@@ -11,12 +11,15 @@ import PullSharedTripModal from './components/PullSharedTripModal'
 import RemoteChangeBanner from './components/RemoteChangeBanner'
 import { useTripStore } from './store/tripStore'
 import { useCurrencyStore } from './store/currencyStore'
+import { useLocaleStore } from './store/localeStore'
 import { useExchangeRates } from './hooks/useExchangeRates'
 import { decodeTrip } from './services/shareService'
+import { useT } from './i18n'
 
 type Tab = 'expenses' | 'summary' | 'ledger'
 
 export default function App() {
+  const t = useT()
   const [tab, setTab]         = useState<Tab>('expenses')
   const [shareOpen, setShareOpen] = useState(false)
   const [pullSharedTripId, setPullSharedTripId] = useState<string | null>(
@@ -30,11 +33,17 @@ export default function App() {
   const initCloudSync     = useTripStore(s => s.initCloudSync)
   const pendingPassword   = useTripStore(s => s.pendingPassword)
   const displayCurrency   = useCurrencyStore(s => s.displayCurrency)
+  const locale            = useLocaleStore(s => s.locale)
   useExchangeRates()
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme)
   }, [theme])
+
+  useEffect(() => {
+    document.documentElement.lang = locale
+    document.title = `HarnKao — ${t('appTagline')}`
+  }, [locale, t])
 
   useEffect(() => {
     initCloudSync()
@@ -49,7 +58,7 @@ export default function App() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
     const d = params.get('d')
-    const t = params.get('t')
+    const tParam = params.get('t')
     if (d) {
       decodeTrip(d)
         .then(partial => {
@@ -57,7 +66,7 @@ export default function App() {
           window.history.replaceState({}, '', '/')
         })
         .catch(() => {})
-    } else if (t) {
+    } else if (tParam) {
       window.history.replaceState({}, '', '/')
     }
   }, [loadSharedTrip])
@@ -75,19 +84,19 @@ export default function App() {
           className={tab === 'expenses' ? 'active' : ''}
           onClick={() => setTab('expenses')}
         >
-          Expenses
+          {t('tabExpenses')}
         </button>
         <button
           className={tab === 'summary' ? 'active' : ''}
           onClick={() => setTab('summary')}
         >
-          Summary
+          {t('tabSummary')}
         </button>
         <button
           className={tab === 'ledger' ? 'active' : ''}
           onClick={() => setTab('ledger')}
         >
-          Ledger
+          {t('tabLedger')}
         </button>
       </nav>
       </div>
@@ -104,7 +113,7 @@ export default function App() {
           <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/>
           <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>
         </svg>
-        Share trip
+        {t('shareTrip')}
       </button>
 
       {shareOpen && <ShareModal onClose={() => setShareOpen(false)} />}

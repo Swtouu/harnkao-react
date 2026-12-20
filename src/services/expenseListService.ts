@@ -1,4 +1,5 @@
 import type { Expense } from '../models'
+import { t, monthShort } from '../i18n'
 
 export type SortMode = 'date-asc' | 'date-desc' | 'amount-desc' | 'entered'
 
@@ -19,14 +20,12 @@ export const NO_FILTERS: ListFilters = { search: '', payer: '', category: '' }
 /** Max characters shown in a list-row description preview (full text stays on the card). */
 export const LIST_DESC_PREVIEW_MAX = 32
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-
 /** Short one-line label for ExpenseList rows — does not mutate the stored expense.desc. */
 export function previewDesc(desc: string, maxLen = LIST_DESC_PREVIEW_MAX): string {
-  const t = (desc ?? '').trim()
-  if (!t) return '(no description)'
-  if (t.length <= maxLen) return t
-  return `${t.slice(0, maxLen - 1).trimEnd()}…`
+  const text = (desc ?? '').trim()
+  if (!text) return t('noDescription')
+  if (text.length <= maxLen) return text
+  return `${text.slice(0, maxLen - 1).trimEnd()}…`
 }
 
 export function expenseTHB(e: Expense): number | null {
@@ -69,7 +68,7 @@ export function groupByDate(expenses: Expense[]): DayGroup[] {
 }
 
 export function formatDayLabel(date: string): string {
-  if (!date) return 'No date'
+  if (!date) return t('noDate')
   const [y, m, d] = date.split('-')
-  return `${Number(d)} ${MONTHS[Number(m) - 1]} ${y}`
+  return `${Number(d)} ${monthShort(Number(m))} ${y}`
 }

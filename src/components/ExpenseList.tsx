@@ -8,6 +8,7 @@ import {
   type ListFilters, type SortMode
 } from '../services/expenseListService'
 import type { Expense } from '../models'
+import { useT, categoryLabel } from '../i18n'
 
 interface Props {
   selectedId: number | null
@@ -41,6 +42,7 @@ function Row({ e, selected, showDate, onSelect }: { e: Expense; selected: boolea
 }
 
 export default function ExpenseList({ selectedId, onSelect }: Props) {
+  const t = useT()
   const current = useTripStore(s => s.current)
   const { displayCurrency, rates } = useCurrencyStore()
   const [filters, setFilters] = useState<ListFilters>(NO_FILTERS)
@@ -56,7 +58,9 @@ export default function ExpenseList({ selectedId, onSelect }: Props) {
   const total = formatTHB(sumTHB(visible), displayCurrency, rates)
 
   const n = current.expenses.length
-  const count = filtering ? `${visible.length} of ${n} items` : `${n} ${n === 1 ? 'item' : 'items'}`
+  const count = filtering
+    ? t('itemCountOf', { visible: visible.length, n })
+    : t(n === 1 ? 'itemCountOne' : 'itemCountMany', { n })
 
   const rowFor = (e: Expense) => (
     <Row key={e.id} e={e} selected={selectedId === e.id} showDate={!grouped} onSelect={() => onSelect(e.id)} />
@@ -65,14 +69,14 @@ export default function ExpenseList({ selectedId, onSelect }: Props) {
   return (
     <>
       <div className="sidebar-header">
-        <div className="sidebar-title">Expenses</div>
+        <div className="sidebar-title">{t('expenses')}</div>
         <div className="sidebar-count">{count}</div>
       </div>
 
       {n > 0 && (
         <>
           <div className="sidebar-total">
-            <span className="sidebar-total-label">{filtering ? 'Matching total' : 'Total'}</span>
+            <span className="sidebar-total-label">{filtering ? t('matchingTotal') : t('total')}</span>
             <span className="sidebar-total-value">{total.primary}</span>
             {total.secondary && <span className="sidebar-total-converted">{total.secondary}</span>}
           </div>
@@ -80,39 +84,39 @@ export default function ExpenseList({ selectedId, onSelect }: Props) {
           <div className="sidebar-controls">
             <input
               type="text"
-              aria-label="Search expenses"
-              placeholder="Search expenses…"
+              aria-label={t('searchExpenses')}
+              placeholder={t('searchExpensesPlaceholder')}
               value={filters.search}
               onChange={ev => setFilters(f => ({ ...f, search: ev.target.value }))}
             />
             <div className="sidebar-controls-row">
               <select
-                aria-label="Filter by payer"
+                aria-label={t('filterByPayer')}
                 value={filters.payer}
                 onChange={ev => setFilters(f => ({ ...f, payer: ev.target.value }))}
               >
-                <option value="">All payers</option>
+                <option value="">{t('allPayers')}</option>
                 {current.people.map(p => <option key={p} value={p}>{p}</option>)}
               </select>
               <select
-                aria-label="Filter by category"
+                aria-label={t('filterByCategory')}
                 value={filters.category}
                 onChange={ev => setFilters(f => ({ ...f, category: ev.target.value }))}
               >
-                <option value="">All categories</option>
-                {CATEGORIES.map(c => <option key={c} value={c}>{CAT_EMOJI[c]} {c}</option>)}
+                <option value="">{t('allCategories')}</option>
+                {CATEGORIES.map(c => <option key={c} value={c}>{CAT_EMOJI[c]} {categoryLabel(c)}</option>)}
               </select>
             </div>
             <div className="sidebar-controls-row">
-              <select aria-label="Sort expenses" value={sort} onChange={ev => setSort(ev.target.value as SortMode)}>
-                <option value="date-asc">Oldest first</option>
-                <option value="date-desc">Newest first</option>
-                <option value="amount-desc">Highest amount</option>
-                <option value="entered">As entered</option>
+              <select aria-label={t('sortExpenses')} value={sort} onChange={ev => setSort(ev.target.value as SortMode)}>
+                <option value="date-asc">{t('sortOldest')}</option>
+                <option value="date-desc">{t('sortNewest')}</option>
+                <option value="amount-desc">{t('sortHighest')}</option>
+                <option value="entered">{t('sortEntered')}</option>
               </select>
               {filtering && (
-                <button type="button" className="btn btn-soft btn-xs" aria-label="Clear filters" onClick={() => setFilters(NO_FILTERS)}>
-                  Clear
+                <button type="button" className="btn btn-soft btn-xs" aria-label={t('clearFilters')} onClick={() => setFilters(NO_FILTERS)}>
+                  {t('clear')}
                 </button>
               )}
             </div>
@@ -121,9 +125,9 @@ export default function ExpenseList({ selectedId, onSelect }: Props) {
       )}
 
       {n === 0 ? (
-        <div className="sidebar-empty">No expenses</div>
+        <div className="sidebar-empty">{t('noExpenses')}</div>
       ) : visible.length === 0 ? (
-        <div className="sidebar-empty">No matching expenses</div>
+        <div className="sidebar-empty">{t('noMatchingExpenses')}</div>
       ) : grouped ? (
         <ul className="expenses-list">
           {groups.map(g => (
