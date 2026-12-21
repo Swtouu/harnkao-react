@@ -2,6 +2,7 @@ import { supabaseAdmin } from './_lib/supabaseAdmin'
 import { verifySession, mintSession, revokeSessions } from './_lib/tripSession'
 import { hashPassword } from './_lib/passwordHash'
 import { hashCreatorToken, verifyCreatorToken } from './_lib/creatorToken'
+import { deleteTripReceipts } from './_lib/receiptStorage'
 
 export const config = { runtime: 'edge' }
 
@@ -49,7 +50,7 @@ export default async function handler(req: Request): Promise<Response> {
 
     const { data: row } = await supabase
       .from('trips')
-      .select('id, data, visibility, password_hash')
+      .select('id, data, visibility, password_hash, creator_token_hash')
       .eq('id', id)
       .maybeSingle<TripRow>()
     if (!row) return new Response('Not found', { status: 404 })
@@ -57,7 +58,16 @@ export default async function handler(req: Request): Promise<Response> {
     if (row.visibility === 'private' && !(await verifySession(supabase, id, sessionToken))) {
       return new Response('Password required', { status: 401 })
     }
+    // public trips stay editable by anyone with the link, but only the creating
+    // device's token can delete the cloud row — a share-link holder must not wipe it
+    if (row.visibility === 'public' && row.creator_token_hash) {
+      const creatorToken = req.headers.get('x-trip-creator')
+      if (!creatorToken || !(await verifyCreatorToken(creatorToken, row.creator_token_hash))) {
+        return new Response('Creator token required to delete this trip', { status: 403 })
+      }
+    }
 
+    await deleteTripReceipts(supabase, id)
     await supabase.from('trips').delete().eq('id', id)
     await revokeSessions(supabase, id)
     return new Response(null, { status: 204 })
@@ -91,6 +101,10 @@ export default async function handler(req: Request): Promise<Response> {
       return new Response('Creator token required to make this trip private', { status: 401 })
     }
   }
+  if (body.password && body.password.length < 8) {
+    return new Response('password must be at least 8 characters', { status: 400 })
+  }
+
   const passwordHash =
     visibility === 'public' ? null :
     body.password ? await hashPassword(body.password) :

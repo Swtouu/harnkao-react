@@ -13,7 +13,7 @@ async function makeTripPrivate(page: import('@playwright/test').Page) {
   await page.getByRole('button', { name: /Enable cloud sync/i }).click()
   await expect(page.getByText('☁ Cloud sync is on for this trip.')).toBeVisible()
   await page.getByRole('button', { name: /Public — make private/i }).click()
-  await page.getByPlaceholder('Set a password').fill('hunter2')
+  await page.getByPlaceholder('Set a password').fill('hunter22')
   await page.getByRole('button', { name: 'Save' }).click()
   await expect(page.getByRole('button', { name: /Private — make public/i })).toBeVisible()
   await page.getByRole('dialog', { name: 'My Trips' }).getByRole('button', { name: 'Close' }).click()
@@ -61,7 +61,7 @@ test('opening a private trip\'s ?t= link prompts for the password, and the corre
   await page.goto(`/?t=${tripId}`)
   await expect(page.getByRole('dialog', { name: 'Shared trip password' })).toBeVisible()
 
-  await page.getByPlaceholder('Password').fill('hunter2')
+  await page.getByPlaceholder('Password').fill('hunter22')
   await page.getByRole('button', { name: 'Open' }).click()
 
   await expect(page.getByRole('dialog', { name: 'Shared trip password' })).not.toBeVisible()

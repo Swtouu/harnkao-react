@@ -132,8 +132,8 @@ export default function TripScreen() {
                   {allCollapsed ? t('expandAll') : t('collapseAll')}
                 </button>
               )}
-              <button type="button" className="btn btn-soft btn-xs list-toggle-btn" onClick={() => setListOpen(true)}>
-                📋 {t('list')}
+              <button type="button" className="btn btn-soft list-toggle-btn" onClick={() => setListOpen(true)}>
+                📋 {t('expenseList')} ({current.expenses.length})
               </button>
             </div>
             <div className="expenses-section">

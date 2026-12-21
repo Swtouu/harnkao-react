@@ -33,15 +33,18 @@ No account required. All data stays in your browser.
 
 ## Privacy
 
-- **No accounts, no sign-up, no tracking of your expense data.** Everything you enter lives in your browser's localStorage and never touches a database.
-- **Share links are self-contained.** The trip data is compressed into the URL itself — nothing is uploaded when you create a link. Anyone you send the link to gets their own independent local copy. Note that anyone with the link can read the trip data, so share it like you'd share the information itself.
+- **No accounts and no sign-up.** A trip that has not enabled cloud sync stays in your browser's localStorage.
+- **Cloud-synced public trips** are stored on the server. Anyone with the `?t=` share link can read and edit that trip, including receipt photos. Only the device that first created the trip can delete the cloud copy.
+- **Cloud-synced private trips** need the trip password. A new password must be at least 8 characters. Existing shorter passwords still unlock.
+- **Local share links** (`?d=`) still embed the trip in the URL. Anyone with that link can read the trip data.
 - **Opening a link updates your copy.** If you already have the trip a link refers to, opening it replaces your local version with the link's version (your "paid" ticks are kept). Only open trip links from people you're actually splitting with.
 - **PromptPay numbers travel with the trip.** If you save PromptPay numbers, they're included in share links so friends can pay you — only share the link within the group.
-- **Link shortening is optional.** If you use "Shorten link", the full URL (including trip data) is sent to TinyURL to create the short alias.
+- **Link shortening is optional.** If you use "Shorten link", the full URL is sent to TinyURL to create the short alias.
 - **Receipt scanning uploads the photo to the OCR service** (opentyphoon.ai) to read it — only the receipt image, no trip or expense data. If the service is unavailable the app falls back to on-device OCR and the image stays in your browser.
+- **Receipt photos on a cloud-synced trip** are stored in private object storage and opened through a short-lived signed link. Deleting the expense or trip also deletes those stored photos.
 - **Exchange rates** are fetched from exchangerate-api.com — the request contains no trip data.
 - The site uses Vercel Analytics for anonymous page-view counts only.
-- **Your data, your device.** Clearing browser data deletes your trips — there is no cloud backup. Use the share link or PDF export as a backup if needed.
+- **Local-only trips live on your device.** Clearing browser data deletes trips that were never cloud-synced. Use the share link or PDF export as a backup if needed.
 
 ## Running locally
 

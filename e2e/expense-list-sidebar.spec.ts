@@ -66,12 +66,12 @@ test('deleting an expense offers Undo, which brings it back', async ({ page }) =
   await expect(page.getByPlaceholder('What was it?')).toHaveValue('Dinner')
 })
 
-test('on a narrow screen the sidebar is hidden and the "List" button opens it as a dialog', async ({ page }) => {
+test('on a narrow screen the sidebar is hidden and the expense list button opens it as a dialog', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await addExpense(page, 'Dinner', '300')
   await expect(page.locator('.expenses-sidebar')).not.toBeVisible()
 
-  await page.getByRole('button', { name: /List/ }).click()
+  await page.getByRole('button', { name: /Expense list/ }).click()
   const dialog = page.getByRole('dialog', { name: 'Expense list' })
   await expect(dialog.getByRole('button', { name: /Dinner/ })).toBeVisible()
 

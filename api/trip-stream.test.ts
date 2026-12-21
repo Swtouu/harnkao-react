@@ -11,9 +11,9 @@ const handler = realHandler as unknown as (req: ReturnType<typeof fakeReq>, res:
 process.env.SUPABASE_URL = 'https://fake.supabase.co'
 process.env.SUPABASE_SERVICE_ROLE_KEY = 'fake-key'
 
-function fakeReq(url: string) {
+function fakeReq(url: string, headers: Record<string, string> = {}) {
   const listeners: Record<string, () => void> = {}
-  return { url, on: (event: string, cb: () => void) => { listeners[event] = cb }, _emitClose: () => listeners.close?.() }
+  return { url, headers, on: (event: string, cb: () => void) => { listeners[event] = cb }, _emitClose: () => listeners.close?.() }
 }
 
 function fakeRes() {
@@ -63,7 +63,7 @@ describe('api/trip-stream — validation', () => {
   it('401s a private trip with a wrong session token', async () => {
     supabase._tables.trips.set('t1', { id: 't1', visibility: 'private', password_hash: 'x' })
     const res = fakeRes()
-    await handler(fakeReq('/api/trip-stream?id=t1&session=wrong'), res)
+    await handler(fakeReq('/api/trip-stream?id=t1', { 'x-trip-session': 'wrong' }), res)
     expect(res.writeHead).toHaveBeenCalledWith(401)
   })
 })
@@ -84,7 +84,7 @@ describe('api/trip-stream — streaming', () => {
     supabase._tables.trips.set('t1', { id: 't1', visibility: 'private', password_hash: 'x' })
     const token = await mintSession(supabase as never, 't1')
     const res = fakeRes()
-    await handler(fakeReq(`/api/trip-stream?id=t1&session=${token}`), res)
+    await handler(fakeReq('/api/trip-stream?id=t1', { 'x-trip-session': token }), res)
     expect(res.writeHead).toHaveBeenCalledWith(200, expect.objectContaining({ 'content-type': 'text/event-stream' }))
   })
 

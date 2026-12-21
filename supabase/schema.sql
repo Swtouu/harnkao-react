@@ -37,8 +37,57 @@ as $$
   returning failed_attempts, locked_until;
 $$;
 
+create table if not exists ocr_rate_limits (
+  ip text primary key,
+  window_start timestamptz not null default now(),
+  request_count integer not null default 0
+);
+
+-- Atomic windowed counter — same reason as bump_failed_attempts: a JS read-then-write
+-- would let concurrent OCR calls undercount each other across serverless instances.
+create or replace function bump_ocr_rate_limit(p_ip text, p_max integer, p_window_ms integer)
+returns table (allowed boolean, request_count integer)
+language plpgsql
+as $$
+declare
+  rec ocr_rate_limits%rowtype;
+  now_ts timestamptz := now();
+begin
+  insert into ocr_rate_limits (ip, window_start, request_count)
+  values (p_ip, now_ts, 0)
+  on conflict (ip) do nothing;
+
+  select * into rec from ocr_rate_limits where ip = p_ip for update;
+
+  if rec.window_start + (p_window_ms * interval '1 millisecond') <= now_ts then
+    update ocr_rate_limits
+      set window_start = now_ts, request_count = 1
+      where ip = p_ip;
+    allowed := true;
+    request_count := 1;
+    return next;
+    return;
+  end if;
+
+  if rec.request_count >= p_max then
+    allowed := false;
+    request_count := rec.request_count;
+    return next;
+    return;
+  end if;
+
+  update ocr_rate_limits
+    set request_count = rec.request_count + 1
+    where ip = p_ip;
+  allowed := true;
+  request_count := rec.request_count + 1;
+  return next;
+end;
+$$;
+
 alter table trips enable row level security;
 alter table trip_sessions enable row level security;
+alter table ocr_rate_limits enable row level security;
 
 -- No policies, by design — the browser never talks to Supabase directly (see README.md).
 -- api/trip.ts and api/trip-access.ts use the service-role key, which bypasses RLS.

@@ -8,16 +8,8 @@ type WinWithTesseract = Window & { Tesseract?: { recognize: TesseractRecognizeFn
 async function loadTesseract(): Promise<{ recognize: TesseractRecognizeFn }> {
   const w = window as WinWithTesseract
   if (w.Tesseract) return w.Tesseract
-  await new Promise<void>((res, rej) => {
-    const s = document.createElement('script')
-    s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js'
-    s.onload = () => res()
-    s.onerror = rej
-    document.head.appendChild(s)
-  })
-  const t = (window as WinWithTesseract).Tesseract
-  if (!t) throw new Error('Tesseract failed to load')
-  return t
+  const tesseract = await import('tesseract.js')
+  return { recognize: (image, langs) => tesseract.recognize(image, langs) }
 }
 
 // Thai month abbreviations as printed on bank-app slips, e.g. "17 ก.ค. 2569" — dots are part of the token

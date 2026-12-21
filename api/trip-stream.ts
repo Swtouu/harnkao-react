@@ -35,8 +35,8 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     .maybeSingle<{ id: string; visibility: 'public' | 'private' }>()
   if (!row) { res.writeHead(404); res.end('Not found'); return }
 
-  // EventSource can't set custom headers, so the session token travels as a query param
-  const sessionToken = url.searchParams.get('session')
+  const rawSession = req.headers['x-trip-session']
+  const sessionToken = Array.isArray(rawSession) ? rawSession[0] : rawSession ?? null
   if (row.visibility === 'private' && !(await verifySession(supabase, id, sessionToken))) {
     res.writeHead(401); res.end('Password required'); return
   }

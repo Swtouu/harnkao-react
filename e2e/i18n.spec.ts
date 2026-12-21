@@ -7,7 +7,7 @@ test.beforeEach(async ({ page }) => {
 test('switching language to Thai relabels the main buttons and tabs', async ({ page }) => {
   await page.getByLabel('Language').selectOption('th')
   await expect(page.locator('html')).toHaveAttribute('lang', 'th')
-  await expect(page.getByRole('button', { name: 'ค่าใช้จ่าย' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'ค่าใช้จ่าย', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'สรุป' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'สมุดบัญชี' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'แชร์ทริป' })).toBeVisible()
@@ -21,6 +21,6 @@ test('switching language to Thai relabels the main buttons and tabs', async ({ p
 test('Thai choice survives a reload', async ({ page }) => {
   await page.getByLabel('Language').selectOption('th')
   await page.reload()
-  await expect(page.getByRole('button', { name: 'ค่าใช้จ่าย' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'ค่าใช้จ่าย', exact: true })).toBeVisible()
   await expect(page.locator('html')).toHaveAttribute('lang', 'th')
 })

@@ -7,7 +7,7 @@ import { useTripStore } from '../store/tripStore'
 import { useCurrencyStore } from '../store/currencyStore'
 import { useToastStore } from '../store/toastStore'
 import type { Expense } from '../models'
-vi.mock('../services/cloudSyncService', () => ({ getReceiptUrl: vi.fn() }))
+vi.mock('../services/cloudSyncService', () => ({ getReceiptUrl: vi.fn(), deleteReceipt: vi.fn() }))
 import { getReceiptUrl } from '../services/cloudSyncService'
 
 function currentExpense(): Expense {

@@ -1,7 +1,11 @@
+import { supabaseAdmin } from './_lib/supabaseAdmin'
+
 export const config = { runtime: 'edge' }
 
 const UPSTREAM = 'https://api.opentyphoon.ai/v1/ocr'
 const MAX_FILE_BYTES = 8 * 1024 * 1024
+const OCR_MAX_PER_WINDOW = 20
+const OCR_WINDOW_MS = 60 * 60 * 1000
 
 // App policy, not user input — the client sends only the image.
 const OCR_PARAMS: Record<string, string> = {
@@ -13,8 +17,36 @@ const OCR_PARAMS: Record<string, string> = {
   repetition_penalty: '1.2',
 }
 
+function sameHost(req: Request, value: string | null): boolean {
+  if (!value) return false
+  try {
+    return new URL(value).host === new URL(req.url).host
+  } catch {
+    return false
+  }
+}
+
+function requestAllowed(req: Request): boolean {
+  return sameHost(req, req.headers.get('origin')) || sameHost(req, req.headers.get('referer'))
+}
+
+function clientIp(req: Request): string {
+  const forwarded = req.headers.get('x-forwarded-for')
+  if (forwarded) return forwarded.split(',')[0].trim()
+  return req.headers.get('x-real-ip') || 'unknown'
+}
+
 export default async function handler(req: Request): Promise<Response> {
   if (req.method !== 'POST') return new Response('Method not allowed', { status: 405 })
+  if (!requestAllowed(req)) return new Response('origin not allowed', { status: 403 })
+
+  const supabase = supabaseAdmin()
+  if (!supabase) return new Response('Service unavailable', { status: 503 })
+
+  const { data: limit } = await supabase
+    .rpc('bump_ocr_rate_limit', { p_ip: clientIp(req), p_max: OCR_MAX_PER_WINDOW, p_window_ms: OCR_WINDOW_MS })
+    .single<{ allowed: boolean; request_count: number }>()
+  if (!limit?.allowed) return new Response('Too many OCR requests', { status: 429 })
 
   const key = process.env.OPENTYPHOON_API_KEY
   if (!key) return new Response('Service unavailable', { status: 503 })

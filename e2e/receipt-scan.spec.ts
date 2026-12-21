@@ -144,8 +144,9 @@ test('a receipt dated outside the trip dates offers to extend them, and does so 
 
 test('adds a blank expense with a failure toast when both cloud OCR and the Tesseract fallback fail', async ({ page }) => {
   await page.route('**/api/ocr', route => route.fulfill({ status: 502, body: 'OCR upstream failed' }))
-  // Tesseract's CDN script itself failing to load is what makes scanReceiptLines() reject end-to-end
-  await page.route('**/tesseract.min.js', route => route.abort())
+  // Bundled Tesseract still loads its worker/core from the CDN; aborting those makes scanReceiptLines() reject
+  await page.route('**/tesseract**', route => route.abort())
+  await page.route('**/tessdata**', route => route.abort())
 
   await page.setInputFiles('input[type="file"]', {
     name: 'receipt.jpg',

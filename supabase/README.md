@@ -76,9 +76,9 @@ Storage buckets aren't schema-scoped — a preview deploy would otherwise upload
 `SUPABASE_RECEIPTS_BUCKET=receipts-dev` scoped to Preview and Development only, the same way
 `SUPABASE_SCHEMA` is scoped.
 
-**Known, accepted gap**: deleting an expense or a trip does not delete its receipt object from
-Storage — orphaned objects are not retried, the same accepted trade-off as an undeletable trip
-row (see `tripStore.ts`'s `deleteTrip` above).
+Deleting a trip also deletes that trip's receipt objects under `{tripId}/`. Deleting an
+expense waits until the Undo toast expires, then deletes that one stored photo, so Undo
+can still restore the receipt.
 
 ## Access model
 
@@ -89,7 +89,8 @@ service-role key. This closes the enumeration gap an open RLS policy would have 
 since the client can't query the table at all, there's nothing to `select *` from.
 
 - **Public trips** (default): anyone with the id can read/write, same trust model as
-  today's share links. No password, no session token.
+  today's share links. No password, no session token. Deleting the cloud row requires
+  the creating device's `x-trip-creator` token when one is on record.
 - **Private trips**: `trips.password_hash` holds a PBKDF2 hash (`api/_lib/passwordHash.ts`
   — Web Crypto, no native deps, so it runs on the Edge runtime). Reading or writing a
   private trip requires an `x-trip-session` header; a client gets one by POSTing the

@@ -74,7 +74,7 @@ test('a synced trip can be made private and back to public', async ({ page }) =>
   await expect(page.getByTitle('Cloud sync visibility for this trip')).toHaveText('🌐 Public')
 
   await page.getByRole('button', { name: /Public — make private/i }).click()
-  await page.getByPlaceholder('Set a password').fill('hunter2')
+  await page.getByPlaceholder('Set a password').fill('hunter22')
   await page.getByRole('button', { name: 'Save' }).click()
   await expect(page.getByRole('button', { name: /Private — make public/i })).toBeVisible()
   await expect(page.getByTitle('Cloud sync visibility for this trip')).toHaveText('🔒 Private')
@@ -146,7 +146,7 @@ test('declining the make-public confirmation leaves the trip private', async ({ 
   await expect(page.getByText('☁ Cloud sync is on for this trip.')).toBeVisible()
 
   await page.getByRole('button', { name: /Public — make private/i }).click()
-  await page.getByPlaceholder('Set a password').fill('hunter2')
+  await page.getByPlaceholder('Set a password').fill('hunter22')
   await page.getByRole('button', { name: 'Save' }).click()
   await expect(page.getByRole('button', { name: /Private — make public/i })).toBeVisible()
 

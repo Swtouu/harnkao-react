@@ -39,6 +39,7 @@ export default function TripsModal({ onClose }: Props) {
 
   async function handleGoPrivate() {
     if (!pwDraft) return
+    if (pwDraft.length < 8) { showToast(t('passwordTooShort')); return }
     const ok = await setVisibility('private', pwDraft)
     if (ok) { setPwDraft(''); setSettingPrivate(false) }
     else showToast(t('privateFail'))
