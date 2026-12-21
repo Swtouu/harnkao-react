@@ -335,7 +335,7 @@ describe('TripScreen — collapse and list', () => {
     const user = userEvent.setup()
     render(<TripScreen />)
     expect(screen.queryByRole('dialog', { name: 'Expense list' })).not.toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: /List/ }))
+    await user.click(screen.getByRole('button', { name: /Expense list/ }))
     const dialog = screen.getByRole('dialog', { name: 'Expense list' })
     expect(within(dialog).getByRole('button', { name: /Dinner/ })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Close list' }))
@@ -345,7 +345,7 @@ describe('TripScreen — collapse and list', () => {
   it('picking a row in the dialog closes it and jumps to the card', async () => {
     const user = userEvent.setup()
     render(<TripScreen />)
-    await user.click(screen.getByRole('button', { name: /List/ }))
+    await user.click(screen.getByRole('button', { name: /Expense list/ }))
     await user.click(within(screen.getByRole('dialog', { name: 'Expense list' })).getByRole('button', { name: /Taxi/ }))
     expect(screen.queryByRole('dialog', { name: 'Expense list' })).not.toBeInTheDocument()
     await waitFor(() => expect(Element.prototype.scrollIntoView).toHaveBeenCalled())

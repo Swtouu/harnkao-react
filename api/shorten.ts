@@ -20,7 +20,11 @@ export default async function handler(req: Request): Promise<Response> {
     return new Response('invalid url', { status: 400 })
   }
   if (parsed.protocol !== 'https:') return new Response('url not allowed', { status: 400 })
-  if (parsed.hostname !== 'harnkao.vercel.app') {
+  const allowedHosts = (process.env.SHORTEN_ALLOWED_HOSTS || 'harnkao.vercel.app')
+    .split(',')
+    .map(host => host.trim())
+    .filter(Boolean)
+  if (!allowedHosts.includes(parsed.hostname)) {
     return new Response('url not allowed', { status: 400 })
   }
   // 'd' carries an embedded (public) trip, 't' a private trip's id for a live cloud fetch

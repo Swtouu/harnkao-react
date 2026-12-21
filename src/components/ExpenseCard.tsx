@@ -4,7 +4,7 @@ import { useCurrencyStore } from '../store/currencyStore'
 import { useToastStore } from '../store/toastStore'
 import { CURRENCIES, CATEGORIES, CAT_EMOJI, SYM, NODEC, AVATAR_CLASSES } from '../constants'
 import { formatTHB } from '../services/currencyService'
-import { getReceiptUrl } from '../services/cloudSyncService'
+import { getReceiptUrl, deleteReceipt } from '../services/cloudSyncService'
 import DatePicker from './DatePicker'
 import type { Expense } from '../models'
 import { useT, categoryLabel } from '../i18n'
@@ -106,7 +106,13 @@ export default function ExpenseCard({ expense: e, index, collapsed, onToggleColl
   function handleDelete() {
     const idx = current.expenses.findIndex(x => x.id === e.id)
     removeExpense(e.id)
-    showToast(t('expenseDeleted'), { label: t('undo'), onClick: () => restoreExpense(e, idx) })
+    showToast(
+      t('expenseDeleted'),
+      { label: t('undo'), onClick: () => restoreExpense(e, idx) },
+      e.receiptPath && current.cloudSync
+        ? () => { void deleteReceipt(current.id, e.receiptPath!) }
+        : undefined
+    )
   }
 
   function handleRepeat() {

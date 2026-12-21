@@ -21,15 +21,6 @@ test('PDF export opens a print tab with the trip\'s numbers', async ({ page }) =
 })
 
 test('PNG export downloads an image named after the trip', async ({ page }) => {
-  // stub out html2canvas's real CDN script with a fake canvas so the export needs no network
-  await page.route('**/html2canvas.min.js', route => route.fulfill({
-    status: 200,
-    contentType: 'application/javascript',
-    body: `window.html2canvas = function() {
-      return Promise.resolve({ toDataURL: function() { return 'data:image/png;base64,AAAA' } })
-    }`
-  }))
-
   const [download] = await Promise.all([
     page.waitForEvent('download'),
     page.getByRole('button', { name: '🖼 PNG' }).click()

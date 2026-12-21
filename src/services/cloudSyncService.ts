@@ -25,6 +25,10 @@ function creatorToken(id: string): string {
   return token
 }
 
+function existingCreatorToken(id: string): string | null {
+  return localStorage.getItem(`hk_creator_${id}`)
+}
+
 // test-only: clears remembered session tokens between tests
 export function _resetSessions(): void {
   sessionTokens.clear()
@@ -61,7 +65,14 @@ export async function pushTrip(
 export type DeleteResult = { requiresPassword: true } | { requiresPassword?: false }
 
 export async function deleteCloudTrip(id: string): Promise<DeleteResult> {
-  const res = await fetch(`/api/trip?id=${encodeURIComponent(id)}`, { method: 'DELETE', headers: sessionHeaders(id) })
+  const creator = existingCreatorToken(id)
+  const res = await fetch(`/api/trip?id=${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+    headers: {
+      ...sessionHeaders(id),
+      ...(creator ? { 'x-trip-creator': creator } : {})
+    }
+  })
   if (res.status === 401) return { requiresPassword: true }
   // a trip that's already gone (404) is not a failure — the caller's goal is already met
   if (!res.ok && res.status !== 404) throw new Error('Could not delete trip')
@@ -103,6 +114,11 @@ export async function getReceiptUrl(tripId: string, path: string): Promise<strin
   return signedUrl
 }
 
+export async function deleteReceipt(tripId: string, path: string): Promise<void> {
+  const url = `/api/receipt?tripId=${encodeURIComponent(tripId)}&path=${encodeURIComponent(path)}`
+  await fetch(url, { method: 'DELETE', headers: sessionHeaders(tripId) }).catch(() => {})
+}
+
 // `onLocked`/`onNotFound` fire on a tick finding the session expired or the row gone
 // (a network error just skips the tick).
 function subscribeViaPolling(
@@ -128,8 +144,38 @@ function subscribeViaPolling(
   return () => { stopped = true; clearTimeout(timer) }
 }
 
-// Realtime via api/trip-stream.ts (Node, see its own comment for why) when the browser
-// supports EventSource; short-polling GET /api/trip (subscribeViaPolling) otherwise.
+async function readTripStream(
+  id: string,
+  onChange: (trip: Trip) => void,
+  signal: AbortSignal
+): Promise<void> {
+  const token = sessionTokens.get(id)
+  const res = await fetch(`/api/trip-stream?id=${encodeURIComponent(id)}`, {
+    headers: token ? { 'x-trip-session': token } : {},
+    signal
+  })
+  if (!res.ok || !res.body) throw new Error('stream unavailable')
+
+  const reader = res.body.getReader()
+  const decoder = new TextDecoder()
+  let buf = ''
+  while (!signal.aborted) {
+    const { done, value } = await reader.read()
+    if (done) break
+    buf += decoder.decode(value, { stream: true })
+    const parts = buf.split('\n\n')
+    buf = parts.pop() ?? ''
+    for (const part of parts) {
+      const line = part.split('\n').find(l => l.startsWith('data: '))
+      if (!line) continue
+      const { data } = JSON.parse(line.slice(6)) as { data: Trip }
+      onChange(data)
+    }
+  }
+}
+
+// Realtime via fetch() against api/trip-stream.ts so a private trip's session token
+// travels in a header, not the URL. Falls back to short-polling GET /api/trip.
 export function subscribeTrip(
   id: string,
   onChange: (trip: Trip) => void,
@@ -137,24 +183,18 @@ export function subscribeTrip(
   onLocked?: () => void,
   onNotFound?: () => void
 ): () => void {
-  if (typeof EventSource !== 'function') return subscribeViaPolling(id, onChange, intervalMs, onLocked, onNotFound)
-
   let stopped = false
   let fellBack: (() => void) | null = null
-  const token = sessionTokens.get(id)
-  const es = new EventSource(`/api/trip-stream?id=${encodeURIComponent(id)}${token ? `&session=${encodeURIComponent(token)}` : ''}`)
+  const controller = new AbortController()
 
-  es.onmessage = e => {
-    const { data } = JSON.parse(e.data) as { data: Trip }
-    onChange(data)
-  }
-  // any error — auth, not-found, or a network blip — is terminal for this stream; fall
-  // back to polling, which already re-derives auth/locked/notfound correctly per tick
-  es.onerror = () => {
+  const fallback = () => {
     if (stopped || fellBack) return
-    es.close()
     fellBack = subscribeViaPolling(id, onChange, intervalMs, onLocked, onNotFound)
   }
 
-  return () => { stopped = true; es.close(); fellBack?.() }
+  readTripStream(id, onChange, controller.signal)
+    .then(() => { if (!stopped) fallback() })
+    .catch(() => { if (!stopped) fallback() })
+
+  return () => { stopped = true; controller.abort(); fellBack?.() }
 }

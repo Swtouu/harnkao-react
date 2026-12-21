@@ -472,7 +472,8 @@ body {
 @media (max-width: 1000px) {
   .app-main:has(.trip-screen-with-sidebar) { max-width: 860px; }
   .expenses-sidebar { display: none; }
-  .list-toggle-btn { display: inline-flex; }
+  .list-toggle-btn { display: inline-flex; width: 100%; justify-content: center; }
+  .expenses-toolbar { flex-wrap: wrap; }
 }
 
 .card {

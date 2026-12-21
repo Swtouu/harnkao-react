@@ -1,15 +1,24 @@
-import { describe, it, expect, vi, afterEach } from 'vitest'
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
+import { fakeSupabase } from './_lib/fakeSupabase'
+
+const supabase = fakeSupabase()
+vi.mock('./_lib/supabaseAdmin', () => ({ supabaseAdmin: vi.fn(() => supabase) }))
+import { supabaseAdmin } from './_lib/supabaseAdmin'
 import handler from './ocr'
+
+beforeEach(() => {
+  supabase._ocrCounts.clear()
+})
 
 afterEach(() => {
   vi.unstubAllGlobals()
   delete process.env.OPENTYPHOON_API_KEY
 })
 
-function postForm(fields?: Record<string, string | Blob>): Request {
+function postForm(fields?: Record<string, string | Blob>, headers: Record<string, string> = { origin: 'https://harnkao.vercel.app' }): Request {
   const form = new FormData()
   if (fields) for (const [k, v] of Object.entries(fields)) form.append(k, v)
-  return new Request('https://harnkao.vercel.app/api/ocr', { method: 'POST', body: form })
+  return new Request('https://harnkao.vercel.app/api/ocr', { method: 'POST', body: form, headers })
 }
 
 function withKey() {
@@ -25,6 +34,39 @@ describe('api/ocr — request validation', () => {
   it('returns 503 when no API key is configured', async () => {
     const res = await handler(postForm({ file: new File(['x'], 'r.jpg', { type: 'image/jpeg' }) }))
     expect(res.status).toBe(503)
+  })
+
+  it('rejects a request with no same-host origin or referer', async () => {
+    withKey()
+    const res = await handler(postForm({ file: new File(['x'], 'r.jpg', { type: 'image/jpeg' }) }, {}))
+    expect(res.status).toBe(403)
+  })
+
+  it('rejects a foreign origin', async () => {
+    withKey()
+    const res = await handler(postForm({ file: new File(['x'], 'r.jpg', { type: 'image/jpeg' }) }, { origin: 'https://evil.example' }))
+    expect(res.status).toBe(403)
+  })
+
+  it('returns 503 when Supabase is not configured', async () => {
+    withKey()
+    vi.mocked(supabaseAdmin).mockReturnValueOnce(null)
+    const res = await handler(postForm({ file: new File(['x'], 'r.jpg', { type: 'image/jpeg' }) }))
+    expect(res.status).toBe(503)
+  })
+
+  it('returns 429 after 20 OCR requests from the same IP in the window', async () => {
+    withKey()
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: true,
+      json: async () => ({ results: [{ success: true, message: { choices: [{ message: { content: 'ok' } }] } }] })
+    })))
+    const file = new File(['x'], 'r.jpg', { type: 'image/jpeg' })
+    for (let i = 0; i < 20; i++) {
+      expect((await handler(postForm({ file }, { origin: 'https://harnkao.vercel.app', 'x-forwarded-for': '1.2.3.4' }))).status).toBe(200)
+    }
+    const blocked = await handler(postForm({ file }, { origin: 'https://harnkao.vercel.app', 'x-forwarded-for': '1.2.3.4' }))
+    expect(blocked.status).toBe(429)
   })
 
   it('rejects a request with no file field', async () => {
@@ -56,7 +98,7 @@ describe('api/ocr — request validation', () => {
     withKey()
     const req = new Request('https://harnkao.vercel.app/api/ocr', {
       method: 'POST',
-      headers: { 'content-type': 'multipart/form-data; boundary=x' },
+      headers: { 'content-type': 'multipart/form-data; boundary=x', origin: 'https://harnkao.vercel.app' },
       body: 'garbage'
     })
     const res = await handler(req)

@@ -3,6 +3,7 @@
 export function fakeSupabase() {
   const tables = { trips: new Map<string, Record<string, unknown>>(), trip_sessions: new Map<string, Record<string, unknown>>() }
   const objects = new Map<string, boolean>()
+  const ocrCounts = new Map<string, number>()
   const channels = new Map<string, Array<(payload: unknown) => void>>()
 
   type Filter = (row: Record<string, unknown>) => boolean
@@ -36,6 +37,12 @@ export function fakeSupabase() {
     rpc(name: string, args: Record<string, unknown>) {
       return {
         async single() {
+          if (name === 'bump_ocr_rate_limit') {
+            const { p_ip, p_max } = args as { p_ip: string; p_max: number }
+            const count = (ocrCounts.get(p_ip) ?? 0) + 1
+            ocrCounts.set(p_ip, count)
+            return { data: { allowed: count <= p_max, request_count: count }, error: null }
+          }
           if (name !== 'bump_failed_attempts') return { data: null, error: null }
           const { p_id, p_max_attempts, p_lock_ms } = args as { p_id: string; p_max_attempts: number; p_lock_ms: number }
           const row = tables.trips.get(p_id)
@@ -78,6 +85,16 @@ export function fakeSupabase() {
           async createSignedUrl(path: string, expiresIn: number) {
             if (!objects.has(`${bucket}/${path}`)) return { data: null, error: { message: 'Object not found' } }
             return { data: { signedUrl: `https://fake.supabase.co/${bucket}/${path}?token=fake&exp=${expiresIn}` }, error: null }
+          },
+          async list(prefix: string) {
+            const names = [...objects.keys()]
+              .filter(key => key.startsWith(`${bucket}/${prefix}/`))
+              .map(key => ({ name: key.slice(`${bucket}/${prefix}/`.length) }))
+            return { data: names, error: null }
+          },
+          async remove(paths: string[]) {
+            paths.forEach(path => objects.delete(`${bucket}/${path}`))
+            return { data: paths, error: null }
           }
         }
       }
@@ -99,6 +116,8 @@ export function fakeSupabase() {
     _emitChange(channelName: string, row: Record<string, unknown>) {
       channels.get(channelName)?.forEach(cb => cb({ new: row }))
     },
-    _tables: tables
+    _tables: tables,
+    _objects: objects,
+    _ocrCounts: ocrCounts
   }
 }

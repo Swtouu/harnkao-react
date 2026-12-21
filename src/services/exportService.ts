@@ -172,14 +172,8 @@ type WinWithH2C = Window & { html2canvas?: Html2CanvasFn }
 async function loadHtml2Canvas(): Promise<Html2CanvasFn> {
   const w = window as WinWithH2C
   if (w.html2canvas) return w.html2canvas
-  await new Promise<void>((res, rej) => {
-    const s = document.createElement('script')
-    s.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js'
-    s.onload = () => res()
-    s.onerror = rej
-    document.head.appendChild(s)
-  })
-  return (window as WinWithH2C).html2canvas!
+  const mod = await import('html2canvas')
+  return mod.default as Html2CanvasFn
 }
 
 function csvCell(s: string): string {

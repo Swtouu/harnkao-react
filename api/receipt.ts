@@ -1,5 +1,6 @@
 import { supabaseAdmin } from './_lib/supabaseAdmin'
 import { verifySession } from './_lib/tripSession'
+import { deleteReceiptObject, deleteTripReceipts } from './_lib/receiptStorage'
 
 export const config = { runtime: 'edge' }
 
@@ -16,7 +17,7 @@ interface TripRow {
 }
 
 export default async function handler(req: Request): Promise<Response> {
-  if (req.method !== 'GET' && req.method !== 'POST') {
+  if (req.method !== 'GET' && req.method !== 'POST' && req.method !== 'DELETE') {
     return new Response('Method not allowed', { status: 405 })
   }
 
@@ -24,6 +25,30 @@ export default async function handler(req: Request): Promise<Response> {
   if (!supabase) return new Response('Service unavailable', { status: 503 })
 
   const sessionToken = req.headers.get('x-trip-session')
+
+  if (req.method === 'DELETE') {
+    const url = new URL(req.url)
+    const tripId = url.searchParams.get('tripId')
+    const path = url.searchParams.get('path')
+    if (!tripId) return new Response('tripId required', { status: 400 })
+    if (path && (path.split('/').includes('..') || !path.startsWith(`${tripId}/`))) {
+      return new Response('path does not belong to tripId', { status: 400 })
+    }
+
+    const { data: row } = await supabase.from('trips').select('id, visibility').eq('id', tripId).maybeSingle<TripRow>()
+    if (!row) return new Response('Not found', { status: 404 })
+    if (row.visibility === 'private' && !(await verifySession(supabase, tripId, sessionToken))) {
+      return new Response('Password required', { status: 401 })
+    }
+
+    if (path) {
+      const ok = await deleteReceiptObject(supabase, path)
+      if (!ok) return new Response('Could not delete receipt', { status: 502 })
+    } else {
+      await deleteTripReceipts(supabase, tripId)
+    }
+    return new Response(null, { status: 204 })
+  }
 
   if (req.method === 'GET') {
     const url = new URL(req.url)

@@ -33,8 +33,8 @@ beforeEach(() => {
 })
 
 describe('api/receipt — method guard', () => {
-  it('rejects methods other than GET/POST', async () => {
-    const res = await handler(new Request('https://harnkao.vercel.app/api/receipt', { method: 'DELETE' }))
+  it('rejects methods other than GET/POST/DELETE', async () => {
+    const res = await handler(new Request('https://harnkao.vercel.app/api/receipt', { method: 'PUT' }))
     expect(res.status).toBe(405)
   })
 
@@ -135,5 +135,22 @@ describe('api/receipt — GET (signed url)', () => {
     const { path } = await uploadRes.json()
     const res = await handler(download('trip1', path, token))
     expect(res.status).toBe(200)
+  })
+})
+
+describe('api/receipt — DELETE', () => {
+  it('deletes one receipt for a public trip', async () => {
+    supabase._tables.trips.set('trip1', { id: 'trip1', visibility: 'public' })
+    const uploadRes = await handler(upload('trip1', imageFile()))
+    const { path } = await uploadRes.json()
+    const res = await handler(new Request(`https://harnkao.vercel.app/api/receipt?tripId=trip1&path=${encodeURIComponent(path)}`, { method: 'DELETE' }))
+    expect(res.status).toBe(204)
+    expect((await handler(download('trip1', path))).status).toBe(502)
+  })
+
+  it('401s a private trip delete with no session', async () => {
+    supabase._tables.trips.set('trip1', { id: 'trip1', visibility: 'private' })
+    const res = await handler(new Request('https://harnkao.vercel.app/api/receipt?tripId=trip1&path=trip1/x.jpg', { method: 'DELETE' }))
+    expect(res.status).toBe(401)
   })
 })

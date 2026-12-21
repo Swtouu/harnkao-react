@@ -100,7 +100,7 @@ describe('api/trip — POST', () => {
   })
 
   it('going private for the first time needs no prior session, and returns one to use next', async () => {
-    const res = await handler(post({ id: 'trip_new', data: { tripName: 'A' }, visibility: 'private', password: 'hunter2' }))
+    const res = await handler(post({ id: 'trip_new', data: { tripName: 'A' }, visibility: 'private', password: 'hunter22' }))
     expect(res.status).toBe(200)
     const { sessionToken } = await res.json()
     expect(typeof sessionToken).toBe('string')
@@ -109,32 +109,32 @@ describe('api/trip — POST', () => {
 
   it('rejects privatizing an existing public trip without the creator token', async () => {
     await handler(post({ id: 'trip_pub', data: { tripName: 'A' }, creatorToken: 'secret' }))
-    const res = await handler(post({ id: 'trip_pub', data: {}, visibility: 'private', password: 'hunter2' }))
+    const res = await handler(post({ id: 'trip_pub', data: {}, visibility: 'private', password: 'hunter22' }))
     expect(res.status).toBe(401)
     expect(supabase._tables.trips.get('trip_pub')).toMatchObject({ visibility: 'public' })
   })
 
   it('allows privatizing an existing public trip with the correct creator token', async () => {
     await handler(post({ id: 'trip_pub', data: { tripName: 'A' }, creatorToken: 'secret' }))
-    const res = await handler(post({ id: 'trip_pub', data: {}, visibility: 'private', password: 'hunter2', creatorToken: 'secret' }))
+    const res = await handler(post({ id: 'trip_pub', data: {}, visibility: 'private', password: 'hunter22', creatorToken: 'secret' }))
     expect(res.status).toBe(200)
     expect(supabase._tables.trips.get('trip_pub')).toMatchObject({ visibility: 'private' })
   })
 
   it('allows privatizing a public trip that has no creator token on record', async () => {
     await handler(post({ id: 'trip_pub', data: { tripName: 'A' } }))
-    const res = await handler(post({ id: 'trip_pub', data: {}, visibility: 'private', password: 'hunter2' }))
+    const res = await handler(post({ id: 'trip_pub', data: {}, visibility: 'private', password: 'hunter22' }))
     expect(res.status).toBe(200)
   })
 
   it('rejects editing an already-private trip without the session token', async () => {
-    await handler(post({ id: 'trip_new', data: {}, visibility: 'private', password: 'hunter2' }))
+    await handler(post({ id: 'trip_new', data: {}, visibility: 'private', password: 'hunter22' }))
     const res = await handler(post({ id: 'trip_new', data: { tripName: 'edited' } }))
     expect(res.status).toBe(401)
   })
 
   it('allows editing a private trip with a valid session token, keeping the same password', async () => {
-    const first = await handler(post({ id: 'trip_new', data: {}, visibility: 'private', password: 'hunter2' }))
+    const first = await handler(post({ id: 'trip_new', data: {}, visibility: 'private', password: 'hunter22' }))
     const { sessionToken } = await first.json()
     const res = await handler(post({ id: 'trip_new', data: { tripName: 'edited' } }, sessionToken))
     expect(res.status).toBe(200)
@@ -142,31 +142,31 @@ describe('api/trip — POST', () => {
   })
 
   it('going back to public clears the password hash', async () => {
-    const first = await handler(post({ id: 'trip_new', data: {}, visibility: 'private', password: 'hunter2' }))
+    const first = await handler(post({ id: 'trip_new', data: {}, visibility: 'private', password: 'hunter22' }))
     const { sessionToken } = await first.json()
     await handler(post({ id: 'trip_new', data: {}, visibility: 'public' }, sessionToken))
     expect(supabase._tables.trips.get('trip_new')).toMatchObject({ visibility: 'public', password_hash: null })
   })
 
   it('does not mint a new session token on an edit that leaves the password unchanged', async () => {
-    const first = await handler(post({ id: 'trip_new', data: {}, visibility: 'private', password: 'hunter2' }))
+    const first = await handler(post({ id: 'trip_new', data: {}, visibility: 'private', password: 'hunter22' }))
     const { sessionToken } = await first.json()
     const res = await handler(post({ id: 'trip_new', data: { tripName: 'edited' } }, sessionToken))
     expect(await res.json()).toEqual({})
   })
 
   it('changing the password revokes sessions minted under the old one', async () => {
-    const first = await handler(post({ id: 'trip_new', data: {}, visibility: 'private', password: 'hunter2' }))
+    const first = await handler(post({ id: 'trip_new', data: {}, visibility: 'private', password: 'hunter22' }))
     const { sessionToken: oldToken } = await first.json()
 
-    await handler(post({ id: 'trip_new', data: {}, visibility: 'private', password: 'newpass' }, oldToken))
+    await handler(post({ id: 'trip_new', data: {}, visibility: 'private', password: 'newpass1' }, oldToken))
 
     const res = await handler(get('trip_new', oldToken))
     expect(res.status).toBe(401)
   })
 
   it('going back to public also revokes sessions minted while private', async () => {
-    const first = await handler(post({ id: 'trip_new', data: {}, visibility: 'private', password: 'hunter2' }))
+    const first = await handler(post({ id: 'trip_new', data: {}, visibility: 'private', password: 'hunter22' }))
     const { sessionToken } = await first.json()
     await handler(post({ id: 'trip_new', data: {}, visibility: 'public' }, sessionToken))
 
@@ -187,11 +187,34 @@ describe('api/trip — DELETE', () => {
     expect(res.status).toBe(404)
   })
 
-  it('deletes a public trip with no session needed', async () => {
-    supabase._tables.trips.set('trip_pub', { id: 'trip_pub', data: {}, visibility: 'public', password_hash: null })
+  it('deletes a public trip with no creator token on record', async () => {
+    supabase._tables.trips.set('trip_pub', { id: 'trip_pub', data: {}, visibility: 'public', password_hash: null, creator_token_hash: null })
     const res = await handler(del('trip_pub'))
     expect(res.status).toBe(204)
     expect(supabase._tables.trips.has('trip_pub')).toBe(false)
+  })
+
+  it('403s a public trip delete without the creator token', async () => {
+    await handler(post({ id: 'trip_pub', data: { tripName: 'A' }, creatorToken: 'secret' }))
+    const res = await handler(del('trip_pub'))
+    expect(res.status).toBe(403)
+    expect(supabase._tables.trips.has('trip_pub')).toBe(true)
+  })
+
+  it('deletes a public trip when the creator token matches', async () => {
+    await handler(post({ id: 'trip_pub', data: { tripName: 'A' }, creatorToken: 'secret' }))
+    const res = await handler(new Request('https://harnkao.vercel.app/api/trip?id=trip_pub', {
+      method: 'DELETE',
+      headers: { 'x-trip-creator': 'secret' }
+    }))
+    expect(res.status).toBe(204)
+    expect(supabase._tables.trips.has('trip_pub')).toBe(false)
+  })
+
+  it('rejects a new private-trip password shorter than 8 characters', async () => {
+    const res = await handler(post({ id: 'trip_new', data: {}, visibility: 'private', password: 'short' }))
+    expect(res.status).toBe(400)
+    expect(supabase._tables.trips.has('trip_new')).toBe(false)
   })
 
   it('401s a private trip with no session', async () => {
@@ -202,7 +225,7 @@ describe('api/trip — DELETE', () => {
   })
 
   it('deletes a private trip with a valid session, and revokes its sessions', async () => {
-    const first = await handler(post({ id: 'trip_priv', data: {}, visibility: 'private', password: 'hunter2' }))
+    const first = await handler(post({ id: 'trip_priv', data: {}, visibility: 'private', password: 'hunter22' }))
     const { sessionToken } = await first.json()
     const res = await handler(del('trip_priv', sessionToken))
     expect(res.status).toBe(204)

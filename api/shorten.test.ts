@@ -10,6 +10,7 @@ function post(body: unknown): Request {
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  delete process.env.SHORTEN_ALLOWED_HOSTS
 })
 
 describe('api/shorten', () => {
@@ -48,6 +49,13 @@ describe('api/shorten', () => {
     const res = await handler(post({ url: 'https://harnkao.vercel.app/?d=x' }))
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ short: 'https://tinyurl.com/abc123' })
+  })
+
+  it('accepts a host listed in SHORTEN_ALLOWED_HOSTS', async () => {
+    process.env.SHORTEN_ALLOWED_HOSTS = 'harnkao.vercel.app,trips.example.com'
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, text: async () => 'https://tinyurl.com/abc123' })))
+    const res = await handler(post({ url: 'https://trips.example.com/?t=trip_abc' }))
+    expect(res.status).toBe(200)
   })
 
   it('accepts a private trip link (t param) in place of d', async () => {

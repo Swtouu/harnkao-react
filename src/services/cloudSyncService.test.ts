@@ -89,6 +89,15 @@ describe('deleteCloudTrip', () => {
     expect(init?.method).toBe('DELETE')
   })
 
+  it('sends the stored creator token on delete', async () => {
+    localStorage.setItem('hk_creator_trip_abc', 'creator-1')
+    const fetchSpy = vi.fn(async (_url: string, _init?: RequestInit) => ({ ok: true, status: 204 }))
+    vi.stubGlobal('fetch', fetchSpy)
+    await deleteCloudTrip('trip_abc')
+    const [, init] = fetchSpy.mock.calls[0]
+    expect((init?.headers as Record<string, string>)['x-trip-creator']).toBe('creator-1')
+  })
+
   it('treats an already-gone trip (404) as success, not a failure', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 404 })))
     expect(await deleteCloudTrip('trip_abc')).toEqual({})
@@ -158,47 +167,44 @@ describe('subscribeTrip', () => {
   })
 })
 
-describe('subscribeTrip — realtime (EventSource)', () => {
-  class FakeEventSource {
-    static instances: FakeEventSource[] = []
-    url: string
-    onmessage: ((e: MessageEvent) => void) | null = null
-    onerror: (() => void) | null = null
-    closed = false
-    constructor(url: string) { this.url = url; FakeEventSource.instances.push(this) }
-    close() { this.closed = true }
+describe('subscribeTrip — realtime (fetch stream)', () => {
+  function sseResponse(tripName: string) {
+    const payload = `data: ${JSON.stringify({ data: trip({ tripName }) })}\n\n`
+    const stream = new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode(payload))
+        controller.close()
+      }
+    })
+    return { ok: true, body: stream }
   }
 
-  beforeEach(() => {
-    FakeEventSource.instances = []
-    vi.stubGlobal('EventSource', FakeEventSource)
-  })
-
-  it('forwards each message and carries the remembered session token in the url', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ sessionToken: 'tok-3' }) })))
+  it('forwards each message and sends the session token as a header, not in the url', async () => {
+    const fetchSpy = vi.fn(async (url: string) => {
+      if (String(url).includes('/api/trip-access')) return { ok: true, json: async () => ({ sessionToken: 'tok-3' }) }
+      return sseResponse('Live')
+    })
+    vi.stubGlobal('fetch', fetchSpy)
     await unlockTrip('trip_abc', 'right')
 
     const onChange = vi.fn()
     const unsubscribe = subscribeTrip('trip_abc', onChange, 1000)
-    const es = FakeEventSource.instances[0]
-    expect(es.url).toBe('/api/trip-stream?id=trip_abc&session=tok-3')
+    await vi.waitFor(() => expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ tripName: 'Live' })))
 
-    es.onmessage?.({ data: JSON.stringify({ data: trip({ tripName: 'Live' }) }) } as MessageEvent)
-    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ tripName: 'Live' }))
-
+    const streamCall = fetchSpy.mock.calls.find(([url]) => String(url).includes('/api/trip-stream')) as [string, RequestInit] | undefined
+    expect(streamCall?.[0]).toBe('/api/trip-stream?id=trip_abc')
+    expect(streamCall?.[1].headers).toEqual({ 'x-trip-session': 'tok-3' })
     unsubscribe()
-    expect(es.closed).toBe(true)
   })
 
   it('falls back to polling on a stream error', async () => {
     vi.useFakeTimers()
-    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ data: trip({ tripName: 'Polled after fallback' }) }) })))
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (String(url).includes('/api/trip-stream')) throw new Error('stream down')
+      return { ok: true, json: async () => ({ data: trip({ tripName: 'Polled after fallback' }) }) }
+    }))
     const onChange = vi.fn()
     const unsubscribe = subscribeTrip('trip_abc', onChange, 1000)
-    const es = FakeEventSource.instances[0]
-
-    es.onerror?.()
-    expect(es.closed).toBe(true)
 
     await vi.advanceTimersByTimeAsync(1000)
     expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ tripName: 'Polled after fallback' }))
